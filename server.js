@@ -1,0 +1,465 @@
+'use strict';
+/*
+ * অচেনা · Ochena — anonymous random-stranger text chat.
+ * Privacy by design: no accounts, no chat history on disk or in a database.
+ * Rooms live in memory only and are deleted when the chat ends.
+ * The only things kept: reported chats (in memory, for moderation review)
+ * and hashed-IP counters for rate limiting. Raw IPs are never stored.
+ */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { WebSocketServer } = require('ws');
+
+const PORT = process.env.PORT || 3000;
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const TURNSTILE_SITE_KEY = process.env.TURNSTILE_SITE_KEY || '';
+const TURNSTILE_SECRET_KEY = process.env.TURNSTILE_SECRET_KEY || '';
+const MAX_MESSAGE_LENGTH = 1000;
+const FRIEND_MIN_MESSAGES = 10;
+
+const ICEBREAKERS = [
+  { bn: 'আজকের দিনের সবচেয়ে ভালো মুহূর্ত কোনটা ছিল?', en: 'What was the best moment of your day today?' },
+  { bn: 'ছোটবেলার কোন স্মৃতিটা এখনো হাসায়?', en: 'Which childhood memory still makes you smile?' },
+  { bn: 'এক কাপ চা, নাকি কফি — আর কেন?', en: 'Tea or coffee — and why?' },
+  { bn: 'সুযোগ পেলে কোন শহরে এক সপ্তাহ কাটাতে চাও?', en: 'If you could spend a week in any city, where?' },
+  { bn: 'শেষ কোন গানটা বারবার শুনেছ?', en: 'What song have you had on repeat lately?' },
+  { bn: 'তোমার এলাকার সবচেয়ে সুন্দর জায়গা কোনটা?', en: 'What is the prettiest place near where you live?' },
+  { bn: 'একটা নতুন জিনিস শিখতে চাইলে সেটা কী হতো?', en: 'If you could learn one new skill instantly, what?' },
+  { bn: 'বৃষ্টির দিনে তোমার প্রিয় কাজ কী?', en: 'What do you love doing on a rainy day?' },
+  { bn: 'কোন খাবারটা খেলে বাড়ির কথা মনে পড়ে?', en: 'Which food reminds you of home?' },
+  { bn: 'আগামী এক বছরে একটা স্বপ্ন পূরণ হলে কোনটা চাও?', en: 'One dream you want to come true this year?' },
+];
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.json': 'application/json',
+};
+
+function securityHeaders(res) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; " +
+      "frame-src https://challenges.cloudflare.com; connect-src 'self' ws: wss:; " +
+      "img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; " +
+      "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+  );
+}
+
+const server = http.createServer((req, res) => {
+  securityHeaders(res);
+  const url = new URL(req.url, 'http://localhost');
+
+  if (url.pathname === '/config') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ turnstileSiteKey: TURNSTILE_SITE_KEY || null }));
+  }
+  if (url.pathname === '/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ ok: true, online: clients.size }));
+  }
+
+  let filePath = url.pathname === '/' ? '/index.html' : url.pathname;
+  filePath = path.normalize(path.join(PUBLIC_DIR, filePath));
+  if (!filePath.startsWith(PUBLIC_DIR)) {
+    res.writeHead(403); return res.end('Forbidden');
+  }
+  fs.readFile(filePath, (err, data) => {
+    if (err) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found'); }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream' });
+    res.end(data);
+  });
+});
+
+// ---------- state (memory only) ----------
+const clients = new Map();      // ws -> client record
+const byPublicId = new Map();   // publicId -> client record (for friends/presence)
+const queue = [];               // clients waiting for a match
+const reports = [];             // reported chats, memory only, capped
+const ipCounters = new Map();   // hashed IP -> {count, resetAt}
+
+function hash(value) {
+  return crypto.createHash('sha256').update(String(value)).digest('hex');
+}
+function publicIdFor(deviceId) {
+  return hash('ochena:' + deviceId).slice(0, 24);
+}
+function send(client, obj) {
+  if (client && client.ws.readyState === 1) client.ws.send(JSON.stringify(obj));
+}
+function onlineCount() { return clients.size; }
+
+let onlineTimer = null;
+function broadcastOnline() {
+  if (onlineTimer) return;
+  onlineTimer = setTimeout(() => {
+    onlineTimer = null;
+    const n = onlineCount();
+    for (const c of clients.values()) send(c, { type: 'online', count: n });
+  }, 300);
+}
+
+function notifyPresence(client, online) {
+  for (const other of clients.values()) {
+    if (other !== client && other.friends.has(client.publicId)) {
+      send(other, { type: 'presence', id: client.publicId, online });
+    }
+  }
+}
+
+// ---------- message filter ----------
+const FILTERS = [
+  { reason: 'phone', re: /(\+?\d[\s\-()]*){8,}\d/ },
+  { reason: 'email', re: /[^\s@]+@[^\s@]+\.[^\s@]+/ },
+  { reason: 'link', re: /(https?:\/\/|www\.)[^\s]+|\b[a-z0-9-]+\.(com|net|org|bd|io|me|xyz|info|site|online)\b/i },
+  { reason: 'handle', re: /(^|\s)@[a-z0-9_.]{3,}/i },
+  { reason: 'contact', re: /\b(whatsapp|telegram|imo|viber|messenger|instagram|facebook|snapchat|tiktok)\b/i },
+];
+const PROFANITY = ['fuck', 'bitch', 'asshole', 'চুদ', 'মাগি', 'খানকি', 'বালের', 'শালা কুত্তা'];
+function filterMessage(text) {
+  for (const f of FILTERS) if (f.re.test(text)) return f.reason;
+  const lower = text.toLowerCase();
+  for (const w of PROFANITY) if (lower.includes(w)) return 'abuse';
+  return null;
+}
+
+// ---------- matching ----------
+function compatible(a, b) {
+  if (a === b) return false;
+  if (a.deviceId && a.deviceId === b.deviceId) return false;
+  if (a.blocks.has(b.publicId) || b.blocks.has(a.publicId)) return false;
+  if (a.pref === 'bd' && b.country !== 'BD') return false;
+  if (b.pref === 'bd' && a.country !== 'BD') return false;
+  return true;
+}
+
+function removeFromQueue(client) {
+  const i = queue.indexOf(client);
+  if (i !== -1) queue.splice(i, 1);
+  client.queued = false;
+}
+
+function tryMatch(client) {
+  for (let i = 0; i < queue.length; i++) {
+    const other = queue[i];
+    if (other.ws.readyState !== 1) { queue.splice(i, 1); i--; continue; }
+    if (compatible(client, other)) {
+      queue.splice(i, 1);
+      other.queued = false;
+      startRoom(client, other, 'stranger');
+      return true;
+    }
+  }
+  if (!queue.includes(client)) queue.push(client);
+  client.queued = true;
+  send(client, { type: 'searching', online: onlineCount() });
+  return false;
+}
+
+function startRoom(a, b, kind) {
+  const room = {
+    id: crypto.randomUUID(),
+    kind,
+    members: [a, b],
+    counts: new Map([[a, 0], [b, 0]]),
+    recent: [], // last messages, only kept so a report can include them; deleted with room
+    friendAsked: new Set(),
+  };
+  a.room = room; b.room = room;
+  const ice = ICEBREAKERS[Math.floor(Math.random() * ICEBREAKERS.length)];
+  for (const [me, partner] of [[a, b], [b, a]]) {
+    send(me, {
+      type: 'matched',
+      kind,
+      partnerCountry: partner.country,
+      partnerId: partner.publicId,
+      icebreaker: ice,
+      friendMin: FRIEND_MIN_MESSAGES,
+    });
+  }
+}
+
+function endRoom(client, { notifyPartner = true, reason = 'left' } = {}) {
+  const room = client.room;
+  if (!room) return null;
+  const partner = room.members.find((m) => m !== client);
+  room.members.forEach((m) => { m.room = null; });
+  room.recent.length = 0; // chat content deleted
+  if (notifyPartner && partner) send(partner, { type: 'partner_left', reason });
+  return partner;
+}
+
+async function verifyTurnstile(token, ip) {
+  if (!TURNSTILE_SECRET_KEY) return true; // not configured -> skip cleanly
+  if (!token) return false;
+  try {
+    const body = new URLSearchParams({ secret: TURNSTILE_SECRET_KEY, response: token, remoteip: ip });
+    const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body });
+    const data = await r.json();
+    return data.success === true;
+  } catch {
+    return false;
+  }
+}
+
+// ---------- websocket ----------
+const wss = new WebSocketServer({ server });
+
+wss.on('connection', (ws, req) => {
+  const rawIp = (req.headers['cf-connecting-ip'] || req.socket.remoteAddress || 'unknown').toString();
+  const ipHash = hash(rawIp).slice(0, 16);
+  const now = Date.now();
+  const counter = ipCounters.get(ipHash) || { count: 0, resetAt: now + 60000 };
+  if (now > counter.resetAt) { counter.count = 0; counter.resetAt = now + 60000; }
+  counter.count += 1;
+  ipCounters.set(ipHash, counter);
+  if (counter.count > 60) { ws.close(1008, 'rate limited'); return; }
+
+  const cfCountry = (req.headers['cf-ipcountry'] || '').toString().toUpperCase();
+  const client = {
+    ws,
+    id: crypto.randomUUID(),
+    deviceId: null,
+    publicId: null,
+    country: ['BD', 'MY'].includes(cfCountry) ? cfCountry : 'BD',
+    pref: 'world',
+    blocks: new Set(),
+    friends: new Set(),
+    room: null,
+    queued: false,
+    msgTimes: [],
+    ipHash,
+  };
+  clients.set(ws, client);
+  send(client, { type: 'welcome', online: onlineCount(), detectedCountry: client.country });
+  broadcastOnline();
+
+  ws.on('message', async (raw) => {
+    let msg;
+    try { msg = JSON.parse(raw.toString()); } catch { return; }
+    if (!msg || typeof msg.type !== 'string') return;
+
+    switch (msg.type) {
+      case 'identify': {
+        if (typeof msg.deviceId === 'string' && msg.deviceId.length >= 8 && msg.deviceId.length <= 100) {
+          client.deviceId = msg.deviceId;
+          client.publicId = publicIdFor(msg.deviceId);
+          byPublicId.set(client.publicId, client);
+        }
+        if (Array.isArray(msg.friends)) client.friends = new Set(msg.friends.filter((f) => typeof f === 'string').slice(0, 200));
+        if (Array.isArray(msg.blocks)) client.blocks = new Set(msg.blocks.filter((f) => typeof f === 'string').slice(0, 500));
+        const presence = {};
+        for (const fid of client.friends) presence[fid] = byPublicId.has(fid);
+        send(client, { type: 'identified', publicId: client.publicId, presence });
+        if (client.publicId) notifyPresence(client, true);
+        break;
+      }
+
+      case 'join': {
+        if (client.room) return;
+        if (!client.publicId) return send(client, { type: 'error', code: 'identify_first' });
+        const ok = await verifyTurnstile(msg.turnstileToken, rawIp);
+        if (!ok) return send(client, { type: 'error', code: 'bot_check_failed' });
+        client.country = ['BD', 'MY', 'OTHER'].includes(msg.country) ? msg.country : client.country;
+        client.pref = msg.pref === 'bd' ? 'bd' : 'world';
+        if (Array.isArray(msg.blocks)) client.blocks = new Set(msg.blocks.filter((f) => typeof f === 'string').slice(0, 500));
+        removeFromQueue(client);
+        tryMatch(client);
+        break;
+      }
+
+      case 'cancel_search': {
+        removeFromQueue(client);
+        send(client, { type: 'search_cancelled' });
+        break;
+      }
+
+      case 'msg': {
+        const room = client.room;
+        if (!room) return;
+        const text = typeof msg.text === 'string' ? msg.text.trim().slice(0, MAX_MESSAGE_LENGTH) : '';
+        if (!text) return;
+        const t = Date.now();
+        client.msgTimes = client.msgTimes.filter((x) => t - x < 10000);
+        if (client.msgTimes.length >= 12) {
+          return send(client, { type: 'warning', code: 'rate', clientId: msg.clientId });
+        }
+        client.msgTimes.push(t);
+        const blocked = filterMessage(text);
+        if (blocked) {
+          return send(client, { type: 'warning', code: blocked, clientId: msg.clientId });
+        }
+        const partner = room.members.find((m) => m !== client);
+        const id = crypto.randomUUID();
+        room.counts.set(client, (room.counts.get(client) || 0) + 1);
+        room.recent.push({ from: client.publicId, text, ts: t });
+        if (room.recent.length > 50) room.recent.shift();
+        send(partner, { type: 'msg', id, text, ts: t });
+        send(client, { type: 'msg_ack', id, clientId: msg.clientId, ts: t, myCount: room.counts.get(client), partnerCount: room.counts.get(partner) || 0 });
+        send(partner, { type: 'counts', myCount: room.counts.get(partner) || 0, partnerCount: room.counts.get(client) });
+        break;
+      }
+
+      case 'typing': {
+        if (!client.room) return;
+        const partner = client.room.members.find((m) => m !== client);
+        send(partner, { type: 'typing', on: !!msg.on });
+        break;
+      }
+
+      case 'seen': {
+        if (!client.room) return;
+        const partner = client.room.members.find((m) => m !== client);
+        send(partner, { type: 'seen' });
+        break;
+      }
+
+      case 'react': {
+        if (!client.room) return;
+        const emoji = ['❤️', '😂', '👍', '😮', '😢', '🙏'].includes(msg.emoji) ? msg.emoji : null;
+        if (!emoji || typeof msg.msgId !== 'string') return;
+        const partner = client.room.members.find((m) => m !== client);
+        send(partner, { type: 'react', msgId: msg.msgId, emoji });
+        break;
+      }
+
+      case 'next': {
+        endRoom(client, { reason: 'next' });
+        removeFromQueue(client);
+        tryMatch(client);
+        break;
+      }
+
+      case 'leave': {
+        endRoom(client, { reason: 'left' });
+        removeFromQueue(client);
+        send(client, { type: 'left' });
+        break;
+      }
+
+      case 'report': {
+        const room = client.room;
+        const partner = room ? room.members.find((m) => m !== client) : null;
+        const reason = ['spam', 'abuse', 'underage', 'bot', 'other'].includes(msg.reason) ? msg.reason : 'other';
+        if (room && partner) {
+          reports.push({
+            at: new Date().toISOString(), reason,
+            reporter: client.publicId, reported: partner.publicId,
+            recent: room.recent.slice(-50),
+          });
+          if (reports.length > 200) reports.shift();
+          console.log(`[report] ${reason} reporter=${client.publicId} reported=${partner.publicId}`);
+        }
+        endRoom(client, { reason: 'reported' });
+        removeFromQueue(client);
+        send(client, { type: 'reported' });
+        tryMatch(client); // requeue the reporter for a fresh stranger
+        break;
+      }
+
+      case 'block': {
+        const room = client.room;
+        const partner = room ? room.members.find((m) => m !== client) : null;
+        if (partner && partner.publicId) client.blocks.add(partner.publicId);
+        endRoom(client, { reason: 'blocked' });
+        removeFromQueue(client);
+        send(client, { type: 'blocked', partnerId: partner ? partner.publicId : null });
+        tryMatch(client);
+        break;
+      }
+
+      case 'friend_request': {
+        const room = client.room;
+        if (!room) return;
+        const partner = room.members.find((m) => m !== client);
+        const mine = room.counts.get(client) || 0;
+        const theirs = room.counts.get(partner) || 0;
+        if (mine < FRIEND_MIN_MESSAGES || theirs < FRIEND_MIN_MESSAGES) {
+          return send(client, { type: 'warning', code: 'friend_too_early' });
+        }
+        if (room.friendAsked.has(client.publicId)) return;
+        room.friendAsked.add(client.publicId);
+        send(partner, { type: 'friend_request', from: client.publicId });
+        send(client, { type: 'friend_request_sent' });
+        break;
+      }
+
+      case 'friend_accept': {
+        const room = client.room;
+        if (!room) return;
+        const partner = room.members.find((m) => m !== client);
+        client.friends.add(partner.publicId);
+        partner.friends.add(client.publicId);
+        send(partner, { type: 'friend_accepted', friendId: client.publicId });
+        send(client, { type: 'friend_accepted', friendId: partner.publicId });
+        break;
+      }
+
+      case 'friend_decline': {
+        if (!client.room) return;
+        const partner = client.room.members.find((m) => m !== client);
+        send(partner, { type: 'friend_declined' });
+        break;
+      }
+
+      case 'friend_invite': {
+        const target = byPublicId.get(msg.to);
+        if (!target || target === client) return send(client, { type: 'error', code: 'friend_offline' });
+        if (client.room || client.queued) return send(client, { type: 'error', code: 'busy' });
+        if (target.room || target.queued) return send(client, { type: 'error', code: 'friend_busy' });
+        target.pendingInviteFrom = client;
+        send(target, { type: 'friend_invite', from: client.publicId });
+        send(client, { type: 'friend_invite_sent' });
+        break;
+      }
+
+      case 'friend_invite_accept': {
+        const inviter = client.pendingInviteFrom;
+        client.pendingInviteFrom = null;
+        if (!inviter || inviter.ws.readyState !== 1 || inviter.room || client.room) {
+          return send(client, { type: 'error', code: 'invite_expired' });
+        }
+        removeFromQueue(client); removeFromQueue(inviter);
+        startRoom(client, inviter, 'friend');
+        break;
+      }
+
+      case 'friend_invite_decline': {
+        const inviter = client.pendingInviteFrom;
+        client.pendingInviteFrom = null;
+        if (inviter) send(inviter, { type: 'friend_invite_declined' });
+        break;
+      }
+
+      case 'ping': send(client, { type: 'pong' }); break;
+      default: break;
+    }
+  });
+
+  ws.on('close', () => {
+    removeFromQueue(client);
+    endRoom(client, { reason: 'disconnected' });
+    clients.delete(ws);
+    if (client.publicId && byPublicId.get(client.publicId) === client) {
+      byPublicId.delete(client.publicId);
+      notifyPresence(client, false);
+    }
+    broadcastOnline();
+  });
+  ws.on('error', () => {});
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`অচেনা · Ochena listening on http://0.0.0.0:${PORT}`);
+});

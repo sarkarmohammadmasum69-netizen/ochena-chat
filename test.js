@@ -1,0 +1,217 @@
+'use strict';
+/* End-to-end test: boots the server on a test port and drives real
+   WebSocket clients through match / chat / filter / next / report / block. */
+const { spawn } = require('child_process');
+const WebSocket = require('ws');
+
+const PORT = 3457;
+const URL = `ws://127.0.0.1:${PORT}`;
+let passed = 0, failed = 0;
+function check(name, ok, extra = '') {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? ' — ' + extra : ''}`);
+  if (ok) passed++; else failed++;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+class Client {
+  constructor(name) {
+    this.name = name;
+    this.deviceId = 'test-device-' + name + '-' + Math.random().toString(16).slice(2);
+    this.inbox = [];
+    this.waiters = [];
+  }
+  connect() {
+    return new Promise((resolve, reject) => {
+      this.ws = new WebSocket(URL);
+      this.ws.on('open', resolve);
+      this.ws.on('error', reject);
+      this.ws.on('message', (raw) => {
+        const msg = JSON.parse(raw.toString());
+        let consumed = false;
+        this.waiters = this.waiters.filter((w) => {
+          if (!consumed && w(msg)) { consumed = true; return false; }
+          return true;
+        });
+        if (!consumed) this.inbox.push(msg);
+      });
+    });
+  }
+  send(obj) { this.ws.send(JSON.stringify(obj)); }
+  waitFor(type, timeout = 4000) {
+    const found = this.inbox.find((m) => m.type === type);
+    if (found) { this.inbox.splice(this.inbox.indexOf(found), 1); return Promise.resolve(found); }
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`${this.name}: timeout waiting for ${type}`)), timeout);
+      this.waiters.push((msg) => {
+        if (msg.type === type) { clearTimeout(timer); resolve(msg); return true; }
+        return false;
+      });
+    });
+  }
+  async identify(friends = [], blocks = []) {
+    this.send({ type: 'identify', deviceId: this.deviceId, friends, blocks });
+    const m = await this.waitFor('identified');
+    this.publicId = m.publicId;
+    return m;
+  }
+  join(country = 'BD', pref = 'world', blocks = []) {
+    this.send({ type: 'join', country, pref, blocks });
+  }
+  close() { try { this.ws.close(); } catch { /* noop */ } }
+}
+
+async function main() {
+  const server = spawn('node', ['server.js'], {
+    cwd: __dirname,
+    env: { ...process.env, PORT: String(PORT) },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let serverLog = '';
+  server.stdout.on('data', (d) => { serverLog += d; });
+  server.stderr.on('data', (d) => { serverLog += d; });
+  await sleep(900);
+
+  try {
+    // homepage
+    const res = await fetch(`http://127.0.0.1:${PORT}/`);
+    const html = await res.text();
+    check('GET / returns 200', res.status === 200, 'status=' + res.status);
+    check('homepage contains brand অচেনা / Ochena', html.includes('অচেনা') && html.includes('Ochena'));
+    check('security header X-Frame-Options present', res.headers.get('x-frame-options') === 'DENY');
+
+    // --- two clients match and chat ---
+    const a = new Client('A'); const b = new Client('B');
+    await a.connect(); await b.connect();
+    await a.identify(); await b.identify();
+    a.join('BD', 'world');
+    const searching = await a.waitFor('searching');
+    check('first client enters searching queue', !!searching);
+    b.join('MY', 'world');
+    const [ma, mb] = await Promise.all([a.waitFor('matched'), b.waitFor('matched')]);
+    check('two clients matched', !!ma && !!mb);
+    check('partner country shown (A sees MY, B sees BD)', ma.partnerCountry === 'MY' && mb.partnerCountry === 'BD',
+      `A sees ${ma.partnerCountry}, B sees ${mb.partnerCountry}`);
+    check('icebreaker provided', !!(ma.icebreaker && ma.icebreaker.bn && ma.icebreaker.en));
+
+    a.send({ type: 'msg', text: 'হাই! কেমন আছো?', clientId: 'a1' });
+    const got = await b.waitFor('msg');
+    check('message delivered A -> B', got.text === 'হাই! কেমন আছো?');
+    const ack = await a.waitFor('msg_ack');
+    check('sender gets ack with counts', ack.myCount === 1);
+
+    a.send({ type: 'typing', on: true });
+    const typing = await b.waitFor('typing');
+    check('typing indicator passes through', typing.on === true);
+
+    b.send({ type: 'seen' });
+    await a.waitFor('seen');
+    check('seen event passes through', true);
+
+    b.send({ type: 'react', msgId: got.id, emoji: '❤️' });
+    const react = await a.waitFor('react');
+    check('emoji reaction passes through', react.emoji === '❤️' && react.msgId === got.id);
+
+    // --- filter blocks personal info ---
+    a.send({ type: 'msg', text: 'আমার নম্বর 01712345678, কল করো', clientId: 'a2' });
+    const warn = await a.waitFor('warning');
+    check('phone number blocked with warning', warn.code === 'phone', 'code=' + warn.code);
+    await sleep(300);
+    check('blocked message NOT delivered to partner', !b.inbox.some((m) => m.type === 'msg'));
+
+    a.send({ type: 'msg', text: 'দেখো https://example.com এইটা', clientId: 'a3' });
+    const warn2 = await a.waitFor('warning');
+    check('link blocked with warning', warn2.code === 'link', 'code=' + warn2.code);
+
+    // --- Next requeues and matches a third client ---
+    const c = new Client('C');
+    await c.connect(); await c.identify();
+    a.send({ type: 'next' });
+    const leftNote = await b.waitFor('partner_left');
+    check('partner notified on Next', leftNote.reason === 'next');
+    c.join('BD', 'world');
+    const [ma2, mc] = await Promise.all([a.waitFor('matched'), c.waitFor('matched')]);
+    check('Next requeues and matches third client', !!ma2 && !!mc);
+
+    // --- report ends chat and requeues reporter ---
+    const d = new Client('D');
+    await d.connect(); await d.identify();
+    a.send({ type: 'report', reason: 'spam' });
+    const repLeft = await c.waitFor('partner_left');
+    check('report ends chat for partner', repLeft.reason === 'reported');
+    await a.waitFor('reported');
+    d.join('BD', 'world');
+    const ma3 = await a.waitFor('matched');
+    check('reporter requeued and matched again', !!ma3);
+
+    // --- block prevents rematch ---
+    const blockedId = ma3.partnerId;
+    a.send({ type: 'block' });
+    const blockedMsg = await a.waitFor('blocked');
+    check('block acknowledged with partner id', blockedMsg.partnerId === blockedId);
+    await d.waitFor('partner_left');
+    // D rejoins; A is already queued after block. They must NOT match each other.
+    a.inbox.length = 0; d.inbox.length = 0;
+    d.join('BD', 'world', []);
+    await sleep(700);
+    const rematched = a.inbox.some((m) => m.type === 'matched') || d.inbox.some((m) => m.type === 'matched');
+    check('blocked pair is NOT rematched', !rematched);
+    // A fresh client E should match one of them instead.
+    const e = new Client('E');
+    await e.connect(); await e.identify();
+    e.join('BD', 'world');
+    const me = await e.waitFor('matched');
+    check('fresh client matches a waiting user', !!me);
+
+    // --- friends: 10 messages each, request, accept, presence, direct chat ---
+    [a, b, c, d, e].forEach((x) => x.close());
+    await sleep(600);
+    const h = new Client('H'); const i2 = new Client('I');
+    await h.connect(); await i2.connect();
+    await h.identify(); await i2.identify();
+    h.join('BD', 'world'); i2.join('BD', 'world');
+    await Promise.all([h.waitFor('matched'), i2.waitFor('matched')]);
+    for (let n = 0; n < 10; n++) {
+      h.send({ type: 'msg', text: 'বন্ধু মেসেজ ' + n, clientId: 'h' + n });
+      i2.send({ type: 'msg', text: 'উত্তর ' + n, clientId: 'i' + n });
+    }
+    await sleep(800);
+    h.send({ type: 'friend_request' });
+    const freq = await i2.waitFor('friend_request');
+    check('friend request delivered after 10+ messages each', freq.from === h.publicId);
+    i2.send({ type: 'friend_accept' });
+    const [faH, faI] = await Promise.all([h.waitFor('friend_accepted'), i2.waitFor('friend_accepted')]);
+    check('friend acceptance delivered to both', faH.friendId === i2.publicId && faI.friendId === h.publicId);
+    h.send({ type: 'leave' }); i2.send({ type: 'leave' });
+    await sleep(300);
+    const pres = await h.identify([i2.publicId]);
+    check('friend presence shows online', pres.presence[i2.publicId] === true);
+    h.send({ type: 'friend_invite', to: i2.publicId });
+    await i2.waitFor('friend_invite');
+    i2.send({ type: 'friend_invite_accept' });
+    const [fmH, fmI] = await Promise.all([h.waitFor('matched'), i2.waitFor('matched')]);
+    check('friends can start a direct chat', fmH.kind === 'friend' && fmI.kind === 'friend');
+    h.close(); i2.close();
+    await sleep(400);
+
+    // --- preference: Only Bangladesh ---
+    const f = new Client('F'); const g = new Client('G');
+    await f.connect(); await g.connect();
+    await f.identify(); await g.identify();
+    f.join('BD', 'bd');            // wants only Bangladesh
+    g.join('MY', 'world');         // Malaysia — must not match F
+    await sleep(600);
+    const wrongMatch = f.inbox.some((m) => m.type === 'matched' && m.partnerCountry === 'MY');
+    check('"Only Bangladesh" preference respected', !wrongMatch);
+
+    [f, g].forEach((x) => x.close());
+  } catch (err) {
+    check('test run completed without exception', false, err.message);
+    console.log('--- server log ---\n' + serverLog);
+  } finally {
+    server.kill('SIGTERM');
+    await sleep(300);
+    console.log(`\n${passed} passed, ${failed} failed`);
+    process.exit(failed ? 1 : 0);
+  }
+}
+main();

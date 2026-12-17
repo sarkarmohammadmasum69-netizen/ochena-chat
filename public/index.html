@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="bn" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>অচেনা · Ochena — একজন অচেনা মানুষ, একটা সত্যিকারের কথোপকথন</title>
+<meta name="description" content="সাইনআপ ছাড়াই র‍্যান্ডম একজন অচেনা মানুষের সাথে টেক্সট চ্যাট। শুধু লেখা, কোনো প্রোফাইল নেই, চ্যাট শেষ হলেই মুছে যায়।">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230e7490'/%3E%3Ccircle cx='24' cy='32' r='7' fill='%23fbbf24'/%3E%3Ccircle cx='42' cy='32' r='7' fill='%23ffffff' opacity='.85'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+<script src="/theme-init.js"></script>
+</head>
+<body>
+
+<header class="nav" id="topNav">
+  <a class="brand" href="#" aria-label="Ochena home">
+    <span class="brand-mark" aria-hidden="true"><span class="dot dot-a"></span><span class="dot dot-b"></span></span>
+    <span class="brand-text">অচেনা <span class="brand-en">Ochena</span></span>
+  </a>
+  <nav class="nav-links" aria-label="Main">
+    <a href="#how" data-i18n="navHow">কীভাবে কাজ করে</a>
+    <a href="#safety" data-i18n="navSafety">নিরাপত্তা</a>
+    <a href="#faq" data-i18n="navFaq">জিজ্ঞাসা</a>
+  </nav>
+  <div class="nav-actions">
+    <button class="icon-btn" id="friendsBtn" type="button" aria-label="Friends">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <span class="badge" id="friendsBadge" hidden>0</span>
+    </button>
+    <button class="pill-btn" id="langBtn" type="button" aria-label="Switch language">EN</button>
+    <button class="icon-btn" id="themeBtn" type="button" aria-label="Toggle dark / light mode">
+      <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      <svg class="icon-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="landing">
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="live-dot" aria-hidden="true"></span>
+        <span id="onlineText">সংযোগ হচ্ছে…</span></p>
+      <h1 data-i18n-html="heroTitle">একজন অচেনা মানুষ,<br><span class="grad">একটা সত্যিকারের</span><br>কথোপকথন।</h1>
+      <p class="hero-sub" data-i18n="heroSub">নাম নেই, ছবি নেই, প্রোফাইল নেই। শুধু দুজন মানুষ আর কিছু কথা — চ্যাট শেষ হলেই সব মুছে যায়।</p>
+      <div class="hero-cta">
+        <button class="btn btn-primary btn-lg" id="startBtn" type="button">
+          <span data-i18n="startChat">চ্যাট শুরু করো</span>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+        <a class="btn btn-ghost btn-lg" href="#how" data-i18n="howItWorks">কীভাবে কাজ করে?</a>
+      </div>
+      <ul class="trust-row">
+        <li><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg><span data-i18n="trust1">সাইনআপ লাগে না</span></li>
+        <li><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg><span data-i18n="trust2">শুধু টেক্সট, ক্যামেরা নেই</span></li>
+        <li><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg><span data-i18n="trust3">চ্যাট মুছে যায় শেষ হলেই</span></li>
+        <li><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg><span data-i18n="trust4">১৮+ বয়সীদের জন্য</span></li>
+      </ul>
+    </div>
+
+    <div class="hero-visual" aria-hidden="true">
+      <div class="phone-card">
+        <div class="phone-head">
+          <span class="avatar-ring"><span class="avatar-dot"></span></span>
+          <div>
+            <strong data-i18n="mockName">অচেনা একজন</strong>
+            <small id="mockStatus">বাংলাদেশ থেকে</small>
+          </div>
+          <span class="phone-live"><span class="live-dot"></span>Live</span>
+        </div>
+        <div class="phone-ice" id="mockIce">আজকের দিনের সবচেয়ে ভালো মুহূর্ত কোনটা ছিল?</div>
+        <div class="phone-body" id="mockBody"></div>
+        <div class="phone-input"><span data-i18n="mockInput">কিছু লেখো…</span><span class="send-fake">➤</span></div>
+      </div>
+      <div class="float-chip chip-1">💬 <span data-i18n="chip1">নাম ছাড়াই কথা</span></div>
+      <div class="float-chip chip-2">🛡️ <span data-i18n="chip2">রিপোর্ট ও ব্লক আছে</span></div>
+    </div>
+  </section>
+
+  <section class="section" id="how">
+    <h2 data-i18n="howTitle">তিন ধাপেই শুরু</h2>
+    <p class="section-sub" data-i18n="howSub">অ্যাকাউন্ট খোলার ঝামেলা নেই। এক মিনিটেরও কম সময়ে একজন নতুন মানুষের সাথে কথা বলো।</p>
+    <div class="steps">
+      <article class="step-card">
+        <span class="step-num">১</span>
+        <h3 data-i18n="step1T">নিয়মে রাজি হও</h3>
+        <p data-i18n="step1D">বয়স ১৮+ কিনা নিশ্চিত করো, আর কার সাথে কথা বলতে চাও বেছে নাও — সারা বিশ্ব, নাকি শুধু বাংলাদেশ।</p>
+      </article>
+      <article class="step-card">
+        <span class="step-num">২</span>
+        <h3 data-i18n="step2T">অচেনা একজনকে পাও</h3>
+        <p data-i18n="step2D">অপেক্ষায় থাকা আরেকজনের সাথে তোমাকে জুড়ে দেওয়া হয়। দুজনেই একই প্রশ্ন দিয়ে কথা শুরু করো, তাই প্রথম লাইনটা সহজ।</p>
+      </article>
+      <article class="step-card">
+        <span class="step-num">৩</span>
+        <h3 data-i18n="step3T">কথা বলো, বা পরেরজন</h3>
+        <p data-i18n="step3D">ভালো লাগলে কথা চালিয়ে যাও। না লাগলে “পরেরজন” চাপলেই নতুন মানুষ। চ্যাট শেষ মানেই সব মুছে গেছে।</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" id="safety">
+    <div class="safety-card">
+      <div>
+        <h2 data-i18n="safetyTitle">নিরাপত্তা আগে</h2>
+        <p class="section-sub left" data-i18n="safetySub">অচেনা মানুষের সাথে কথা বলা মজার হতে পারে, যদি নিয়মগুলো পরিষ্কার থাকে। আমরা সেভাবেই বানিয়েছি।</p>
+        <button class="btn btn-primary" id="startBtn2" type="button" data-i18n="startChat">চ্যাট শুরু করো</button>
+      </div>
+      <ul class="safety-list">
+        <li><strong data-i18n="safe1T">ব্যক্তিগত তথ্য আটকে যায়</strong><span data-i18n="safe1D">ফোন নম্বর, ইমেইল, লিংক বা সোশ্যাল হ্যান্ডেল পাঠালে সিস্টেম নিজে থেকেই আটকে দেয়।</span></li>
+        <li><strong data-i18n="safe2T">রিপোর্ট ও ব্লক এক ট্যাপে</strong><span data-i18n="safe2D">খারাপ আচরণ দেখলেই রিপোর্ট করো বা ব্লক করো — ব্লক করা মানুষের সাথে আর কখনো ম্যাচ হবে না।</span></li>
+        <li><strong data-i18n="safe3T">হিস্ট্রি রাখা হয় না</strong><span data-i18n="safe3D">দুজনেই বেরিয়ে গেলে চ্যাট সার্ভার থেকে মুছে যায়। শুধু রিপোর্ট করা চ্যাট পর্যালোচনার জন্য রাখা হয়।</span></li>
+        <li><strong data-i18n="safe4T">শুধু দেশ দেখা যায়</strong><span data-i18n="safe4D">অন্য দেশের হলে শুধু দেশের নাম দেখায়। নাম, শহর, ছবি — কিছুই না।</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="faq">
+    <h2 data-i18n="faqTitle">সাধারণ জিজ্ঞাসা</h2>
+    <div class="faq-list" id="faqList"></div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="footer-brand">
+    <span class="brand-mark" aria-hidden="true"><span class="dot dot-a"></span><span class="dot dot-b"></span></span>
+    <strong>অচেনা · Ochena</strong>
+  </div>
+  <p data-i18n="footerLine">একজন অচেনা মানুষ, একটা সত্যিকারের কথোপকথন। ১৮+ বয়সীদের জন্য।</p>
+  <nav class="footer-links">
+    <button type="button" class="link-btn" data-doc="terms" data-i18n="terms">শর্তাবলি</button>
+    <button type="button" class="link-btn" data-doc="privacy" data-i18n="privacy">গোপনীয়তা</button>
+    <a href="#safety" data-i18n="navSafety">নিরাপত্তা</a>
+  </nav>
+</footer>
+
+<!-- Start flow modal -->
+<div class="overlay" id="startOverlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="startTitle">
+    <button class="modal-x" data-close type="button" aria-label="Close">✕</button>
+    <h2 id="startTitle" data-i18n="beforeStart">শুরু করার আগে</h2>
+    <ul class="rules">
+      <li>🔞 <span data-i18n="rule1">বয়স অবশ্যই ১৮ বা তার বেশি হতে হবে।</span></li>
+      <li>🤝 <span data-i18n="rule2">সম্মান দিয়ে কথা বলো — হয়রানি, হুমকি বা ঘৃণা নয়।</span></li>
+      <li>🚫 <span data-i18n="rule3">যৌন বিষয়বস্তু পাঠানো বা চাওয়া যাবে না।</span></li>
+      <li>🔒 <span data-i18n="rule4">ফোন নম্বর, সোশ্যাল মিডিয়া, ঠিকানা বা লিংক শেয়ার করো না।</span></li>
+      <li>📢 <span data-i18n="rule5">স্প্যাম, বিজ্ঞাপন বা প্রতারণা নয়। সমস্যা হলে রিপোর্ট করো।</span></li>
+    </ul>
+
+    <label class="field-label" for="countrySelect" data-i18n="yourCountry">তুমি কোন দেশ থেকে?</label>
+    <select id="countrySelect" class="select">
+      <option value="BD">🇧🇩 বাংলাদেশ</option>
+      <option value="MY">🇲🇾 মালয়েশিয়া</option>
+      <option value="OTHER">🌍 অন্য দেশ</option>
+    </select>
+
+    <span class="field-label" data-i18n="whoMeet">কার সাথে কথা বলতে চাও?</span>
+    <div class="choice-row" role="radiogroup" aria-label="Partner preference">
+      <button type="button" class="choice is-active" data-pref="world" role="radio" aria-checked="true">🌍 <span data-i18n="worldwide">সারা বিশ্ব</span></button>
+      <button type="button" class="choice" data-pref="bd" role="radio" aria-checked="false">🇧🇩 <span data-i18n="onlyBd">শুধু বাংলাদেশ</span></button>
+    </div>
+
+    <div id="turnstileBox"></div>
+
+    <label class="check-row">
+      <input type="checkbox" id="ageCheck">
+      <span data-i18n="ageAgree">আমার বয়স ১৮ বা তার বেশি এবং আমি নিয়ম, শর্তাবলি ও গোপনীয়তা নীতিতে রাজি।</span>
+    </label>
+    <p class="form-error" id="startError" role="alert" hidden></p>
+    <button class="btn btn-primary btn-lg btn-block" id="joinBtn" type="button" disabled data-i18n="findStranger">অচেনা একজনকে খুঁজো</button>
+  </div>
+</div>
+
+<!-- Searching overlay -->
+<div class="overlay" id="searchOverlay" hidden>
+  <div class="modal modal-center" role="dialog" aria-modal="true">
+    <div class="search-anim" aria-hidden="true">
+      <span class="orbit-dot od-a"></span><span class="orbit-dot od-b"></span>
+      <span class="search-core">💬</span>
+    </div>
+    <h2 data-i18n="searching">অচেনা একজনকে খুঁজছি…</h2>
+    <p class="muted" id="searchSub">একটু অপেক্ষা করো।</p>
+    <button class="btn btn-ghost" id="cancelSearchBtn" type="button" data-i18n="cancel">বাতিল করো</button>
+  </div>
+</div>
+
+<!-- Chat view -->
+<section class="chat-view" id="chatView" hidden aria-label="Chat">
+  <div class="chat-shell">
+    <div class="chat-head">
+      <span class="avatar-ring"><span class="avatar-dot"></span></span>
+      <div class="chat-who">
+        <strong id="partnerTitle">অচেনা একজন</strong>
+        <small id="partnerSub"></small>
+      </div>
+      <div class="chat-actions">
+        <button class="icon-btn" id="soundBtn" type="button" aria-label="Toggle sound">🔔</button>
+        <button class="icon-btn" id="saveBtn" type="button" aria-label="Save chat as picture">🖼️</button>
+        <button class="icon-btn" id="friendBtn" type="button" aria-label="Add friend" hidden>➕</button>
+        <div class="menu-wrap">
+          <button class="icon-btn" id="menuBtn" type="button" aria-label="More options" aria-haspopup="true">⋯</button>
+          <div class="menu" id="chatMenu" hidden>
+            <button type="button" id="reportBtn">⚠️ <span data-i18n="report">রিপোর্ট করো</span></button>
+            <button type="button" id="blockBtn">🚫 <span data-i18n="block">ব্লক করো</span></button>
+            <button type="button" id="leaveBtn">👋 <span data-i18n="leave">চ্যাট ছাড়ো</span></button>
+          </div>
+        </div>
+        <button class="btn btn-primary btn-next" id="nextBtn" type="button" data-i18n="next">পরেরজন →</button>
+      </div>
+    </div>
+
+    <div class="ice-banner" id="iceBanner" hidden>
+      <span class="ice-tag" data-i18n="iceTag">দুজনের প্রশ্ন</span>
+      <p id="iceText"></p>
+    </div>
+
+    <div class="chat-body" id="chatBody" aria-live="polite"></div>
+    <p class="typing-line" id="typingLine" hidden></p>
+
+    <div class="chat-foot">
+      <div class="composer">
+        <textarea id="composer" rows="1" maxlength="1000" aria-label="Message"></textarea>
+        <button class="btn btn-primary send-btn" id="sendBtn" type="button" aria-label="Send">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+        </button>
+      </div>
+      <p class="composer-hint" data-i18n="composerHint">Enter চাপলে পাঠাবে · ব্যক্তিগত তথ্য শেয়ার করো না</p>
+    </div>
+  </div>
+</section>
+
+<!-- Report modal -->
+<div class="overlay" id="reportOverlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true">
+    <button class="modal-x" data-close type="button" aria-label="Close">✕</button>
+    <h2 data-i18n="reportTitle">কেন রিপোর্ট করছ?</h2>
+    <p class="muted" data-i18n="reportSub">চ্যাটটা শেষ হয়ে যাবে এবং সাম্প্রতিক মেসেজগুলো পর্যালোচনার জন্য পাঠানো হবে। তারপর তোমাকে নতুন একজনকে খুঁজে দেওয়া হবে।</p>
+    <div class="report-list">
+      <button type="button" class="report-opt" data-reason="spam">📢 <span data-i18n="repSpam">স্প্যাম বা প্রতারণা</span></button>
+      <button type="button" class="report-opt" data-reason="abuse">⚠️ <span data-i18n="repAbuse">হয়রানি বা খারাপ ভাষা</span></button>
+      <button type="button" class="report-opt" data-reason="underage">🚨 <span data-i18n="repUnder">১৮-এর নিচে মনে হচ্ছে / অনিরাপদ</span></button>
+      <button type="button" class="report-opt" data-reason="bot">🤖 <span data-i18n="repBot">বট বা AI মনে হচ্ছে</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- Friends drawer -->
+<div class="overlay overlay-side" id="friendsOverlay" hidden>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="friendsTitle">
+    <button class="modal-x" data-close type="button" aria-label="Close">✕</button>
+    <h2 id="friendsTitle" data-i18n="friendsTitle">তোমার বন্ধুরা</h2>
+    <p class="muted" data-i18n="friendsSub">ভালো চ্যাটের পর দুজনেই রাজি হলে বন্ধু হওয়া যায়। তালিকাটা শুধু এই ব্রাউজারেই থাকে।</p>
+    <div id="friendsList"></div>
+  </aside>
+</div>
+
+<!-- Terms / Privacy modal -->
+<div class="overlay" id="docOverlay" hidden>
+  <div class="modal modal-doc" role="dialog" aria-modal="true">
+    <button class="modal-x" data-close type="button" aria-label="Close">✕</button>
+    <div id="docContent"></div>
+  </div>
+</div>
+
+<!-- Confirm / prompt modal (friend request, invite, etc.) -->
+<div class="overlay" id="confirmOverlay" hidden>
+  <div class="modal modal-center" role="dialog" aria-modal="true">
+    <div class="confirm-emoji" id="confirmEmoji">💬</div>
+    <h2 id="confirmTitle"></h2>
+    <p class="muted" id="confirmText"></p>
+    <div class="confirm-btns">
+      <button class="btn btn-ghost" id="confirmNo" type="button"></button>
+      <button class="btn btn-primary" id="confirmYes" type="button"></button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="/app.js"></script>
+</body>
+</html>
