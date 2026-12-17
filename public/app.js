@@ -15,7 +15,7 @@ if (!deviceId) {
 }
 let friends = store.get('ochena_friends', []);   // [{id, name, since}]
 let blocks = store.get('ochena_blocks', []);     // [publicId]
-let lang = store.get('ochena_lang', 'bn');
+let lang = 'en';   // English only (user request 17 Dec 2026); Bengali strings kept in code
 let soundOn = store.get('ochena_sound', true);
 let presence = {};                               // friendId -> bool
 
@@ -848,7 +848,6 @@ document.querySelectorAll('[data-doc]').forEach((btn) => {
 // ---------- language / theme ----------
 function applyLang() {
   document.documentElement.lang = lang;
-  $('langBtn').textContent = lang === 'en' ? 'বাংলা' : 'EN';
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-html]').forEach((el) => { el.innerHTML = t(el.dataset.i18nHtml); });
   $('mockStatus').textContent = L('বাংলাদেশ থেকে', 'From Bangladesh');
@@ -858,7 +857,6 @@ function applyLang() {
   setOnline(onlineCount);
   store.set('ochena_lang', lang);
 }
-$('langBtn').addEventListener('click', () => { lang = lang === 'en' ? 'bn' : 'en'; applyLang(); restartMock(); });
 $('themeBtn').addEventListener('click', () => {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = next;

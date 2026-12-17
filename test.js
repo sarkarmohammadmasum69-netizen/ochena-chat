@@ -76,7 +76,7 @@ async function main() {
     const res = await fetch(`http://127.0.0.1:${PORT}/`);
     const html = await res.text();
     check('GET / returns 200', res.status === 200, 'status=' + res.status);
-    check('homepage contains brand অচেনা / Ochena', html.includes('অচেনা') && html.includes('Ochena'));
+    check('homepage is English-only with Ochena brand', html.includes('Ochena') && html.includes('Start chatting') && !html.includes('অচেনা'));
     check('security header X-Frame-Options present', res.headers.get('x-frame-options') === 'DENY');
 
     // --- two clients match and chat ---

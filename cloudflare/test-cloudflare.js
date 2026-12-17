@@ -88,7 +88,7 @@ async function main() {
     const res = await fetch(`${BASE}/`);
     const html = await res.text();
     check('GET / returns 200', res.status === 200, 'status=' + res.status);
-    check('homepage contains brand অচেনা / Ochena', html.includes('অচেনা') && html.includes('Ochena'));
+    check('homepage is English-only with Ochena brand', html.includes('Ochena') && html.includes('Start chatting') && !html.includes('অচেনা'));
     check('security header X-Frame-Options present', res.headers.get('x-frame-options') === 'DENY');
     const health = await (await fetch(`${BASE}/health`)).json();
     check('/health returns ok with online+waiting', health.ok === true && typeof health.online === 'number' && typeof health.waiting === 'number', JSON.stringify(health));
