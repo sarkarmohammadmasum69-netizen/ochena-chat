@@ -548,8 +548,27 @@ $('composer').addEventListener('input', (e) => {
   }
 });
 $('composer').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  // On touch devices Enter inserts a newline; sending is the send button.
+  const finePointer = window.matchMedia('(pointer:fine)').matches;
+  if (e.key === 'Enter' && !e.shiftKey && finePointer) { e.preventDefault(); sendMessage(); }
 });
+$('composer').addEventListener('focus', () => {
+  setTimeout(() => { const b = $('chatBody'); b.scrollTop = b.scrollHeight; }, 350);
+});
+
+// Keep the chat exactly as tall as the visible area, so the mobile
+// keyboard never pushes the composer off-screen (iOS Safari especially).
+if (window.visualViewport) {
+  const fitViewport = () => {
+    document.documentElement.style.setProperty('--app-h', window.visualViewport.height + 'px');
+    if (!$('chatView').hidden) {
+      const b = $('chatBody');
+      b.scrollTop = b.scrollHeight;
+    }
+  };
+  window.visualViewport.addEventListener('resize', fitViewport);
+  fitViewport();
+}
 $('sendBtn').addEventListener('click', sendMessage);
 
 $('nextBtn').addEventListener('click', () => {
