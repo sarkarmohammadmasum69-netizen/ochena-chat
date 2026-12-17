@@ -2,6 +2,8 @@ name = "ochena-chat"
 main = "src/worker.js"
 compatibility_date = "2025-09-01"
 workers_dev = true
+# Keep dashboard-set variables (TURNSTILE_SITE_KEY) across Git deploys.
+keep_vars = true
 
 # Static site: reuse the exact same public/ folder as the Node/Railway
 # version, so there is only one copy of the design to maintain.

@@ -269,8 +269,12 @@ wss.on('connection', (ws, req) => {
       case 'join': {
         if (client.room) return;
         if (!client.publicId) return send(client, { type: 'error', code: 'identify_first' });
-        const ok = await verifyTurnstile(msg.turnstileToken, rawIp);
-        if (!ok) return send(client, { type: 'error', code: 'bot_check_failed' });
+        // Turnstile tokens are single-use: verify once per connection.
+        if (!client.humanVerified) {
+          const ok = await verifyTurnstile(msg.turnstileToken, rawIp);
+          if (!ok) return send(client, { type: 'error', code: 'bot_check_failed' });
+          client.humanVerified = true;
+        }
         client.country = ['BD', 'MY', 'OTHER'].includes(msg.country) ? msg.country : client.country;
         client.pref = msg.pref === 'bd' ? 'bd' : 'world';
         if (Array.isArray(msg.blocks)) client.blocks = new Set(msg.blocks.filter((f) => typeof f === 'string').slice(0, 500));

@@ -143,6 +143,7 @@ export class Lobby {
         friendAsked: att.friendAsked || [],
         recent: att.recent || [],
         pendingInviteFrom: att.pendingInviteFrom || null,
+        humanVerified: !!att.humanVerified,
       };
       this.clients.set(ws, client);
     }
@@ -197,6 +198,7 @@ export class Lobby {
       msgTimes: client.msgTimes,
       ipHash: client.ipHash,
       pendingInviteFrom: client.pendingInviteFrom || null,
+      humanVerified: !!client.humanVerified,
     };
     try {
       client.ws.serializeAttachment(att);
@@ -415,8 +417,14 @@ export class Lobby {
       case 'join': {
         if (client.room) return;
         if (!client.publicId) return this.send(client, { type: 'error', code: 'identify_first' });
-        const ok = await this.verifyTurnstile(msg.turnstileToken, client.rawIp || 'unknown');
-        if (!ok) return this.send(client, { type: 'error', code: 'bot_check_failed' });
+        // Turnstile tokens are single-use: verify once per connection, then
+        // Next/requeue on the same socket must not demand a fresh token.
+        if (!client.humanVerified) {
+          const ok = await this.verifyTurnstile(msg.turnstileToken, client.rawIp || 'unknown');
+          if (!ok) return this.send(client, { type: 'error', code: 'bot_check_failed' });
+          client.humanVerified = true;
+          this.persist(client);
+        }
         client.country = ['BD', 'MY', 'OTHER'].includes(msg.country) ? msg.country : client.country;
         client.pref = msg.pref === 'bd' ? 'bd' : 'world';
         if (Array.isArray(msg.blocks)) client.blocks = new Set(msg.blocks.filter((f) => typeof f === 'string').slice(0, 200));

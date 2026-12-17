@@ -339,6 +339,8 @@ function handle(msg) {
       break;
     case 'error':
       if (msg.code === 'bot_check_failed') {
+        turnstileToken = null;
+        if (window.turnstile && turnstileRendered) { try { window.turnstile.reset(); } catch { /* noop */ } }
         $('searchOverlay').hidden = true;
         state = 'idle';
         showStartError(L('মানব যাচাই ব্যর্থ হয়েছে। আবার চেষ্টা করো।', 'Human check failed. Please try again.'));
