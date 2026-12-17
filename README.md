@@ -84,6 +84,29 @@ TURNSTILE_SECRET_KEY=...
 
 সেট না করলে এই ধাপটা নিজে থেকেই বাদ যাবে — সাইট স্বাভাবিকভাবে চলবে।
 
+### অপশন ৪: Cloudflare Workers (ফ্রি, কার্ড লাগে না) ⭐
+
+`cloudflare/` ফোল্ডারে একই সাইটের Cloudflare সংস্করণ আছে —
+Workers + Durable Objects দিয়ে বানানো, ডিজাইন/ফিচার হুবহু একই
+(একই `public/` ফোল্ডার ব্যবহার করে)। Workers Free প্ল্যানেই চলে,
+SQLite-backed Durable Object ফ্রি প্ল্যানে পাওয়া যায়, কার্ড লাগে না।
+ঠিকানা হবে `https://ochena-chat.<তোমার-subdomain>.workers.dev`।
+
+ডিপ্লয় করতে (একবার Cloudflare অ্যাকাউন্টে লগইন লাগবে):
+
+```bash
+cd cloudflare
+npm install
+npx wrangler login
+npm run deploy
+```
+
+লোকালে পরীক্ষা করতে: `cd cloudflare && npm install && npm run dev`
+(তারপর http://localhost:8787), টেস্ট: `npm test`।
+
+Railway/Node সংস্করণটা (`server.js`) আগের মতোই আছে — ব্যাকআপ হিসেবে
+রেখে দিলে যেকোনো সময় ফিরে যাওয়া যাবে।
+
 ## প্রযুক্তি
 
 - Node.js + `ws` (একটাই dependency), কোনো build step নেই
@@ -102,4 +125,5 @@ public/
   theme-init.js  থিম/ভাষা আগেভাগে লোড
 test.js          অটোমেটিক টেস্ট (npm test)
 Dockerfile
+cloudflare/      Cloudflare Workers + Durable Objects সংস্করণ (ফ্রি হোস্টিং)
 ```

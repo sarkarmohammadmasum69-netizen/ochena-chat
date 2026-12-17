@@ -1,0 +1,15 @@
+{
+  "description": "অচেনা · Ochena on Cloudflare Workers + Durable Objects (free plan, no card).",
+  "devDependencies": {
+    "wrangler": "^4.0.0",
+    "ws": "^8.18.0"
+  },
+  "name": "ochena-chat-cloudflare",
+  "private": true,
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev --port 8787",
+    "test": "node test-cloudflare.js"
+  },
+  "version": "1.0.0"
+}

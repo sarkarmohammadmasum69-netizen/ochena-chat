@@ -1,0 +1,30 @@
+name = "ochena-chat"
+main = "src/worker.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+# Static site: reuse the exact same public/ folder as the Node/Railway
+# version, so there is only one copy of the design to maintain.
+# run_worker_first = true is required: the client opens its WebSocket on
+# "/" and fetches /config + /health, so the Worker must see those requests
+# before the asset server answers "/" with index.html.
+[assets]
+directory = "../public"
+binding = "ASSETS"
+run_worker_first = true
+
+# One global Lobby object holds the queue, rooms and presence.
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "Lobby"
+
+# SQLite-backed Durable Object class -> works on the Workers Free plan.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Lobby"]
+
+# Optional Cloudflare Turnstile (bot check). Leave unset to skip it, or set:
+#   npx wrangler secret put TURNSTILE_SECRET_KEY
+# and add TURNSTILE_SITE_KEY under [vars] (the site key is public).
+# [vars]
+# TURNSTILE_SITE_KEY = ""
