@@ -312,10 +312,18 @@ body:has(.overlay:not([hidden])),body:has(.chat-view:not([hidden])){overflow:hid
   .faq-a p{padding:0 17px 17px}
   .footer{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
   .footer-links{flex-wrap:wrap;gap:6px 18px}
-  .overlay{padding:10px}
-  .modal{padding:24px 19px;border-radius:22px;max-height:94dvh}
-  .choice-row{grid-template-columns:1fr}
-  .choice{padding:15px}
+  .overlay{padding:8px}
+  .modal{padding:20px 16px;border-radius:22px;max-height:96dvh}
+  .modal h2{font-size:1.32rem;margin-bottom:12px}
+  .rules{gap:8px;margin-bottom:4px}
+  .rules li{padding:9px 12px;font-size:.93rem;line-height:1.45;border-radius:12px}
+  .field-label{margin:13px 0 7px;font-size:.98rem}
+  .select{padding:11px 13px}
+  .choice-row{grid-template-columns:1fr 1fr;gap:9px}
+  .choice{padding:12px 8px;font-size:.95rem}
+  #turnstileBox{margin-top:11px}
+  .check-row{margin:13px 0 2px;font-size:.93rem}
+  #joinBtn{margin-top:12px;padding:13px 20px}
   .report-opt{padding:16px}
   .drawer{padding:24px 18px;padding-top:calc(24px + env(safe-area-inset-top))}
   .chat-head{gap:9px;padding-left:12px;padding-right:12px}
