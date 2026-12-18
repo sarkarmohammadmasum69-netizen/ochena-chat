@@ -282,6 +282,47 @@ async function main() {
     check('group report acknowledged and leaves group', true);
     [q, r].forEach((x) => x.close());
     await sleep(300);
+
+    const aiHomeHtml = await (await fetch(`http://127.0.0.1:${PORT}/`)).text();
+    check('homepage has AI friend entry', aiHomeHtml.includes('id="aiBtn"') && homeHtml.includes('Chat with AI friend'));
+    // ---- AI friend ----
+    const FEMALE_NAMES = ['নুসরাত','মিম','তানিয়া','রিয়া','সাদিয়া','ফারিয়া','নাবিলা','সুমাইয়া'];
+    const MALE_NAMES = ['আরিফ','রাকিব','তানভীর','সাকিব','রাহাত','নাঈম','ফাহিম','ইমরান'];
+    const aiClient = new Client('AI');
+    await aiClient.connect(); await aiClient.identify();
+    aiClient.send({ type: 'ai_start', persona: 'female' });
+    const aiStarted = await aiClient.waitFor('ai_started');
+    check('AI friend starts with a consistent female name',
+      aiStarted.persona === 'female' && FEMALE_NAMES.includes(aiStarted.name), 'name=' + aiStarted.name);
+    const greeting = await aiClient.waitFor('ai_reply');
+    check('AI friend greets using its name', greeting.text.includes(aiStarted.name), greeting.text);
+    aiClient.send({ type: 'ai_msg', text: 'hi, tumi kemon acho?', clientId: 'ai1' });
+    const aiAck = await aiClient.waitFor('ai_msg_ack');
+    check('AI message acknowledged', aiAck.clientId === 'ai1');
+    const aiReply1 = await aiClient.waitFor('ai_reply', 30000);
+    check('AI friend replies with non-empty text', typeof aiReply1.text === 'string' && aiReply1.text.length > 0,
+      aiReply1.text.slice(0, 60));
+    aiClient.send({ type: 'ai_msg', text: 'amar number 01712345678', clientId: 'ai2' });
+    const aiWarn = await aiClient.waitFor('warning');
+    check('phone filter applies in AI chat', aiWarn.code === 'phone', 'code=' + aiWarn.code);
+    await sleep(400);
+    check('filtered AI message gets no reply', !aiClient.inbox.some((m) => m.type === 'ai_reply'));
+    aiClient.send({ type: 'ai_next', persona: 'female' });
+    const aiNext = await aiClient.waitFor('ai_started');
+    check('AI Next gives a new name', FEMALE_NAMES.includes(aiNext.name) && aiNext.name !== aiStarted.name,
+      aiStarted.name + ' -> ' + aiNext.name);
+    await aiClient.waitFor('ai_reply'); // new greeting
+    aiClient.send({ type: 'leave' });
+    await aiClient.waitFor('left');
+    check('AI chat leaves cleanly', true);
+    // male persona + homepage entry
+    const aiMale = new Client('AIM');
+    await aiMale.connect(); await aiMale.identify();
+    aiMale.send({ type: 'ai_start', persona: 'male' });
+    const maleStarted = await aiMale.waitFor('ai_started');
+    check('AI male friend starts with a male name',
+      maleStarted.persona === 'male' && MALE_NAMES.includes(maleStarted.name), 'name=' + maleStarted.name);
+    aiMale.close(); aiClient.close();
   } catch (err) {
     check('test run completed without exception', false, err.message);
     console.log('--- server log ---\n' + serverLog);

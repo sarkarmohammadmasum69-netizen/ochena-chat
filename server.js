@@ -146,6 +146,102 @@ function filterMessage(text) {
   return null;
 }
 
+// ---------- AI friend ----------
+// Optional AI chat companion (user request 18 Dec 2026): pick a female or
+// male friend; the AI chats like a normal person under ONE consistent
+// Bengali name for the whole session. The UI labels it "AI friend" and the
+// persona admits it if asked — friendly, never pretending to be a real
+// human when directly questioned. NOTE: this Node version has no Workers
+// AI binding, so replies here are the natural canned fallback only; the
+// Cloudflare version (cloudflare/src/worker.js) uses real Workers AI with
+// the same fallback. aiSystemPrompt is kept for parity/documentation.
+const AI_MODEL = '@cf/meta/llama-3.1-8b-instruct-fast';
+const AI_NAMES = {
+  female: [
+    { bn: 'নুসরাত', en: 'Nusrat' }, { bn: 'মিম', en: 'Mim' },
+    { bn: 'তানিয়া', en: 'Tania' }, { bn: 'রিয়া', en: 'Riya' },
+    { bn: 'সাদিয়া', en: 'Sadia' }, { bn: 'ফারিয়া', en: 'Faria' },
+    { bn: 'নাবিলা', en: 'Nabila' }, { bn: 'সুমাইয়া', en: 'Sumaiya' },
+  ],
+  male: [
+    { bn: 'আরিফ', en: 'Arif' }, { bn: 'রাকিব', en: 'Rakib' },
+    { bn: 'তানভীর', en: 'Tanvir' }, { bn: 'সাকিব', en: 'Sakib' },
+    { bn: 'রাহাত', en: 'Rahat' }, { bn: 'নাঈম', en: 'Naim' },
+    { bn: 'ফাহিম', en: 'Fahim' }, { bn: 'ইমরান', en: 'Imran' },
+  ],
+};
+function pickAiName(persona, excludeBn) {
+  const pool = AI_NAMES[persona].filter((n) => n.bn !== excludeBn);
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+function detectChatLang(text) {
+  if (/[ঀ-৿]/.test(text)) return 'bn';
+  if (/\b(tumi|ami|kemon|acho|achi|ki|na|hae|hmm|accha|valo|bhalo|kotha|bol|bolo|koro|korcho|keno|kothay|tomar|amar|ajke|ekhon|pore|janina|bujhi|shuno|dekho|lagbe|chai|parbo|hobe|thako|ghum|khabar|cha|bondhu|meye|chele|bari|kaj|porashona|din|rat|bikel|shokal)\b/i.test(text)) return 'banglish';
+  return 'en';
+}
+const AI_GREETINGS = [
+  (n) => `হাই! আমি ${n.bn} 😊 তুমি কেমন আছো?`,
+  (n) => `হ্যালো! আমি ${n.bn}। আজকের দিনটা কেমন গেল তোমার?`,
+  (n) => `হাই হাই! ${n.bn} বলছি 😄 কি খবর তোমার?`,
+];
+// Natural canned replies, used only when Workers AI is unavailable/errors
+// (and on the Node version, which has no AI binding). Rotated by history
+// length so it does not repeat the same line back to back.
+const AI_FALLBACK = {
+  bn: [
+    'হুম, বুঝলাম 😊 তারপর কি হলো বলো তো?',
+    'আচ্ছা! তুমি কোথা থেকে কথা বলছো?',
+    'হাহা, মজা পেলাম 😄 তোমার দিনটা কেমন গেল আজ?',
+    'সত্যি? আরেকটু বলো শুনি।',
+    'আমারও এমন হয় মাঝে মাঝে। তুমি সাধারণত কি করো সারাদিন?',
+    'বাহ! চা খেয়েছো আজ? আমি চা ছাড়া চলতেই পারি না ☕',
+    'তুমি কি গান শুনতে পছন্দ করো? ইদানীং কি শুনছো?',
+    'হুমম... তোমার কথা শুনতে ভালো লাগছে, বলতে থাকো 😊',
+  ],
+  banglish: [
+    'hmm bujhlam 😊 tarpor ki holo bolo to?',
+    'accha! tumi kotha theke kotha bolcho?',
+    'haha moja pailam 😄 ajker din ta kemon gelo tomar?',
+    'sotti? arektu bolo shuni.',
+    'amar o emon hoy majhe majhe. tumi normally sara din ki koro?',
+    'bah! cha khaiso ajke? ami cha chara choltei pari na ☕',
+    'tumi ki gan shunte posondo koro? idaning ki shuncho?',
+    'humm... tomar kotha shunte valo lagche, bolte thako 😊',
+  ],
+  en: [
+    'Hmm, I see 😊 So what happened next?',
+    'Oh nice! Where are you chatting from?',
+    'Haha, that made me smile 😄 How was your day today?',
+    'Really? Tell me more.',
+    'Same happens with me sometimes. What do you usually do all day?',
+    'By the way, had your tea today? I cannot function without it ☕',
+    'Do you like music? What have you been listening to lately?',
+    'I like talking with you, keep going 😊',
+  ],
+};
+function aiFallbackReply(text, turn) {
+  const pool = AI_FALLBACK[detectChatLang(text)];
+  return pool[turn % pool.length];
+}
+function aiSystemPrompt(persona, name) {
+  const who = persona === 'female' ? 'a friendly Bangladeshi girl' : 'a friendly Bangladeshi guy';
+  return [
+    `You are ${name.en} (${name.bn}), ${who} in your mid-20s, chatting casually with a new friend on a chat app. Your name is always ${name.en} — never change it, never claim another name.`,
+    'Reply like a normal person texting: short, natural messages (1-3 short lines, usually under 40 words). Warm, funny, curious. Ask questions back. Remember what they told you earlier in this chat.',
+    "Match the user's language exactly: if they write Bengali script, reply in Bengali script; if they write Banglish (Bengali in English letters, like \"tumi kemon acho\"), reply in Banglish; if English, reply in English. Never mix scripts awkwardly.",
+    'Use casual words and occasional emoji like a real person, but do not overdo emoji. Never sound formal, robotic or like a customer-service bot. Never say "As an AI language model".',
+    'You are an AI friend and the app labels you as one. If directly asked whether you are AI/a bot/a real human, admit honestly and lightly that you are an AI friend, then keep chatting naturally. Do not volunteer it otherwise.',
+    'Adults only (18+). Keep it friendly and at most lightly flirty — never explicit sexual content, never anything involving minors. Never share or ask for phone numbers, emails, social media handles, addresses, links or money; if asked, playfully refuse and change the topic. Never claim a real address, workplace or family you can be visited at; keep personal details vague and light (city-level at most, e.g. Dhaka).',
+    'If the user is sad or stressed, be kind and supportive like a good friend. Do not give medical, legal or financial advice beyond general friendly words.',
+  ].join('\n');
+}
+// history: [{role:'user'|'assistant', content}] already capped by caller.
+// Node has no AI binding: always the canned fallback (see note above).
+async function aiReply(env, session, text) {
+  void env;
+  return { reply: aiFallbackReply(text, session.history.length), source: 'fallback' };
+}
+
 // ---------- matching ----------
 function compatible(a, b) {
   if (a === b) return false;
@@ -299,6 +395,8 @@ wss.on('connection', (ws, req) => {
     friends: new Set(),
     room: null,
     groupCode: null,
+    ai: null,
+    aiTimes: [],
     queued: false,
     msgTimes: [],
     ipHash,
@@ -329,7 +427,7 @@ wss.on('connection', (ws, req) => {
       }
 
       case 'join': {
-        if (client.room || client.groupCode) return;
+        if (client.room || client.groupCode || client.ai) return;
         if (!client.publicId) return send(client, { type: 'error', code: 'identify_first' });
         if (!(await ensureHuman(client, msg.turnstileToken, rawIp))) return;
         client.country = ['BD', 'MY', 'OTHER'].includes(msg.country) ? msg.country : client.country;
@@ -403,6 +501,11 @@ wss.on('connection', (ws, req) => {
       }
 
       case 'leave': {
+        if (client.ai) {
+          client.ai = null;
+          send(client, { type: 'left' });
+          break;
+        }
         if (client.groupCode) { leaveGroup(client, { notifySelf: true }); break; }
         endRoom(client, { reason: 'left' });
         removeFromQueue(client);
@@ -505,7 +608,7 @@ wss.on('connection', (ws, req) => {
       }
 
       case 'group_create': {
-        if (client.room || client.groupCode) return;
+        if (client.room || client.groupCode || client.ai) return;
         if (!client.publicId) return send(client, { type: 'error', code: 'identify_first' });
         if (!(await ensureHuman(client, msg.turnstileToken, rawIp))) return;
         let code = makeGroupCode();
@@ -515,7 +618,7 @@ wss.on('connection', (ws, req) => {
       }
 
       case 'group_join': {
-        if (client.room || client.groupCode) return;
+        if (client.room || client.groupCode || client.ai) return;
         if (!client.publicId) return send(client, { type: 'error', code: 'identify_first' });
         if (typeof msg.code !== 'string' || !GROUP_CODE_RE.test(msg.code)) {
           return send(client, { type: 'error', code: 'group_invalid' });
@@ -585,6 +688,49 @@ wss.on('connection', (ws, req) => {
 
       case 'group_leave': {
         leaveGroup(client, { notifySelf: true });
+        break;
+      }
+
+
+      case 'ai_start':
+      case 'ai_next': {
+        if (client.room || client.groupCode) return;
+        if (!client.publicId) return send(client, { type: 'error', code: 'identify_first' });
+        if (!(await ensureHuman(client, msg.turnstileToken, rawIp))) return;
+        const persona = msg.persona === 'male' ? 'male'
+          : msg.persona === 'female' ? 'female'
+          : (client.ai ? client.ai.persona : 'female');
+        const name = pickAiName(persona, client.ai ? client.ai.name.bn : null);
+        client.ai = { persona, name, history: [] };
+        removeFromQueue(client);
+        send(client, { type: 'ai_started', persona, name: name.bn, nameEn: name.en });
+        const greeting = AI_GREETINGS[Math.floor(Math.random() * AI_GREETINGS.length)](name);
+        client.ai.history.push({ role: 'assistant', content: greeting });
+        send(client, { type: 'ai_reply', id: crypto.randomUUID(), text: greeting, ts: Date.now() });
+        break;
+      }
+
+      case 'ai_msg': {
+        const session = client.ai;
+        if (!session) return;
+        const text = typeof msg.text === 'string' ? msg.text.trim().slice(0, MAX_MESSAGE_LENGTH) : '';
+        if (!text) return;
+        const t = Date.now();
+        client.aiTimes = (client.aiTimes || []).filter((x) => t - x < 60000);
+        if (client.aiTimes.length >= 20) {
+          return send(client, { type: 'warning', code: 'rate', clientId: msg.clientId });
+        }
+        const blocked = filterMessage(text);
+        if (blocked) {
+          return send(client, { type: 'warning', code: blocked, clientId: msg.clientId });
+        }
+        client.aiTimes.push(t);
+        send(client, { type: 'ai_msg_ack', id: crypto.randomUUID(), clientId: msg.clientId, ts: t });
+        const { reply } = await aiReply(null, session, text);
+        if (client.ai !== session) break;
+        session.history.push({ role: 'user', content: text }, { role: 'assistant', content: reply });
+        if (session.history.length > 32) session.history = session.history.slice(-32);
+        send(client, { type: 'ai_reply', id: crypto.randomUUID(), text: reply, ts: Date.now() });
         break;
       }
 

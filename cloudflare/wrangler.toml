@@ -25,6 +25,12 @@ class_name = "Lobby"
 tag = "v1"
 new_sqlite_classes = ["Lobby"]
 
+# Workers AI for the AI friend feature (free plan: daily neuron allowance).
+# If this binding/model is unavailable at runtime, the worker falls back to
+# natural canned replies so the chat never breaks.
+[ai]
+binding = "AI"
+
 # Optional Cloudflare Turnstile (bot check). Leave unset to skip it, or set:
 #   npx wrangler secret put TURNSTILE_SECRET_KEY
 # and add TURNSTILE_SITE_KEY under [vars] (the site key is public).

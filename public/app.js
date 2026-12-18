@@ -66,7 +66,9 @@ const I18N = {
     repSpam: 'স্প্যাম বা প্রতারণা', repAbuse: 'হয়রানি বা খারাপ ভাষা',
     repUnder: '১৮-এর নিচে মনে হচ্ছে / অনিরাপদ', repBot: 'বট বা AI মনে হচ্ছে',
     createGroup: 'অ্যানোনিমাস গ্রুপ তৈরি করো',
-    groupNote: 'অথবা বন্ধুদের জন্য প্রাইভেট গ্রুপ লিংক বানাও — গ্রুপে কে কোন মেসেজ পাঠাল, কেউ দেখতে পাবে না।',
+    aiFriend: 'AI বন্ধুর সাথে চ্যাট', aiWho: 'কার সাথে চ্যাট করতে চাও?',
+    aiFemale: 'বান্ধবী', aiMale: 'বন্ধু',
+    groupNote: 'অথবা AI বন্ধুর সাথে চ্যাট করো — সাধারণ মানুষের মতোই কথা বলবে। কিংবা প্রাইভেট গ্রুপ লিংক বানাও, গ্রুপে কে কোন মেসেজ পাঠাল কেউ দেখতে পাবে না।',
     copyGroupLink: 'গ্রুপ লিংক কপি করো', copyLink: 'লিংক কপি', shareLink: 'শেয়ার করো',
     friendsTitle: 'তোমার বন্ধুরা',
     friendsSub: 'ভালো চ্যাটের পর দুজনেই রাজি হলে বন্ধু হওয়া যায়। তালিকাটা শুধু এই ব্রাউজারেই থাকে।',
@@ -111,7 +113,9 @@ const I18N = {
     repSpam: 'Spam or scam', repAbuse: 'Harassment or abusive language',
     repUnder: 'Seems under 18 / unsafe', repBot: 'Seems like a bot or AI',
     createGroup: 'Create anonymous group',
-    groupNote: 'Or make a private group link for your friends — in the group, nobody can see who sent which message.',
+    aiFriend: 'Chat with AI friend', aiWho: 'Who do you want to chat with?',
+    aiFemale: 'Female friend', aiMale: 'Male friend',
+    groupNote: 'Or chat with an AI friend who talks like a real person, or make a private group link — in the group, nobody can see who sent which message.',
     copyGroupLink: 'Copy group link', copyLink: 'Copy link', shareLink: 'Share',
     friendsTitle: 'Your friends',
     friendsSub: 'After a good chat, you can become friends if you both agree. The list lives only in this browser.',
@@ -139,6 +143,9 @@ const FAQ = [
   { q: ['অ্যানোনিমাস গ্রুপ কীভাবে কাজ করে?', 'How do anonymous groups work?'],
     a: ['“অ্যানোনিমাস গ্রুপ তৈরি করো” চাপলেই একটা প্রাইভেট লিংক তৈরি হবে। লিংকটা যাদের পাঠাবে, তারা গ্রুপে ঢুকে মেসেজ করতে পারবে — কিন্তু কে কোন মেসেজ পাঠাল সেটা কেউ দেখতে পাবে না, সবার মেসেজ একই রকম দেখায়।',
         'Tap “Create anonymous group” to get a private link. Anyone you share it with can join and message — but nobody can see who sent which message. Every message looks the same.'] },
+  { q: ['AI বন্ধু কী?', 'What is the AI friend?'],
+    a: ['“AI বন্ধুর সাথে চ্যাট” চাপলে বান্ধবী বা বন্ধু বেছে নিতে পারবে। AI একটা নাম নিয়ে সাধারণ মানুষের মতোই কথা বলবে — বাংলায়, Banglish-এ বা English-এ, তুমি যেভাবে লিখবে সেভাবেই। এটা AI, আসল মানুষ নয় — চ্যাটের উপরেই সেটা লেখা থাকবে।',
+        'Tap “Chat with AI friend” and choose a female or male friend. The AI takes one name and chats like a normal person — in Bengali, Banglish or English, matching how you write. It is an AI, not a real human, and the chat header says so.'] },
   { q: ['এটা কি ফ্রি?', 'Is it free?'],
     a: ['হ্যাঁ, পুরোপুরি ফ্রি। কোনো বিজ্ঞাপন বা ট্র্যাকারও নেই।',
         'Yes, completely free. No ads and no trackers either.'] },
@@ -153,7 +160,7 @@ const DOCS = {
       <li>যৌন বিষয়বস্তু পাঠানো বা চাওয়া যাবে না।</li>
       <li>ফোন নম্বর, সোশ্যাল মিডিয়া, ঠিকানা বা লিংক শেয়ার বা চাওয়া যাবে না।</li>
       <li>স্প্যাম, বিজ্ঞাপন, প্রতারণা বা বিক্রি নয়। আইনবিরোধী কিছু নয়।</li>
-      <li>বট বা AI দিয়ে নিজের হয়ে চ্যাট করানো যাবে না — এটা আসল মানুষের জন্য।</li></ul>
+      <li>বট বা AI দিয়ে নিজের হয়ে চ্যাট করানো যাবে না — এটা আসল মানুষের জন্য। একমাত্র ব্যতিক্রম আমাদের নিজের “AI বন্ধু” ফিচার, যেখানে AI স্পষ্টভাবে চিহ্নিত থাকে।</li></ul>
       <h3>৩. তোমার দায়িত্ব</h3><p>মেসেজগুলো অন্য ব্যবহারকারীদের লেখা, আমাদের নয়। কেউ নিজের পরিচয় সম্পর্কে সত্যি বলছে কিনা আমরা নিশ্চিত করতে পারি না। কখনো টাকা পাঠিও না, ব্যক্তিগত তথ্য দিও না।</p>
       <h3>৪. রিপোর্ট, ব্লক ও নিষেধাজ্ঞা</h3><p>মেসেজ স্বয়ংক্রিয়ভাবে ফিল্টার হয়। রিপোর্ট করা চ্যাটের সাম্প্রতিক মেসেজ পর্যালোচনার জন্য রাখা হয়। নিয়ম ভাঙলে আমরা সতর্ক না করেই সীমাবদ্ধ বা নিষিদ্ধ করতে পারি।</p>
       <h3>৫. কোনো গ্যারান্টি নেই</h3><p>সেবাটি ফ্রি এবং “যেমন আছে” তেমনই দেওয়া হয়। এটি ধীর, অনুপলব্ধ বা যেকোনো সময় বদলে যেতে পারে।</p>`,
@@ -164,7 +171,7 @@ const DOCS = {
       <li>No sexual content. Do not send or ask for it.</li>
       <li>Do not share or ask for phone numbers, social media, addresses or links.</li>
       <li>No spam, ads, scams or selling. Nothing illegal.</li>
-      <li>Do not let a bot or AI chat for you — this is for real people.</li></ul>
+      <li>Do not let a bot or AI chat for you — this is for real people. The only exception is our own clearly-labelled “AI friend” feature.</li></ul>
       <h3>3. Your responsibility</h3><p>Messages come from other users, not from us. We cannot promise people are who they say they are. Never send money and never share personal details.</p>
       <h3>4. Reports, blocks and bans</h3><p>Messages are filtered automatically. A reported chat's recent messages are kept for review. We may limit or ban anyone who breaks these terms, without notice.</p>
       <h3>5. No guarantees</h3><p>The service is free and provided “as is”. It may be slow, unavailable or changed at any time.</p>`,
@@ -174,11 +181,13 @@ const DOCS = {
       <h3>চ্যাট</h3><p>তোমার কথোপকথন শুধু তোমরা দুজনেই দেখো। সার্ভার মেসেজ পৌঁছে দেয় মাত্র; দুজনেই বেরিয়ে গেলে চ্যাট মুছে যায়। একমাত্র ব্যতিক্রম: রিপোর্ট করা চ্যাটের শেষ মেসেজগুলো পর্যালোচনার জন্য রাখা হয়।</p>
       <h3>তুমি কে</h3><p>নাম, ফোন বা ইমেইল কখনো চাওয়া হয় না। অন্য দেশের মানুষ শুধু তোমার দেশের নাম দেখে — শহর বা লোকেশন নয়।</p>
       <h3>তোমার ব্রাউজারে যা থাকে</h3><p>বন্ধুর তালিকা, ব্লক তালিকা, ভাষা ও থিমের পছন্দ — সব শুধু তোমার নিজের ব্রাউজারেই সেভ থাকে, সার্ভারে নয়।</p>
+      <h3>AI বন্ধু</h3><p>AI বন্ধুর সাথে চ্যাটের মেসেজ উত্তর তৈরির জন্য Cloudflare Workers AI-তে পাঠানো হয়। আমরা সেই চ্যাট সংরক্ষণ করি না; কথোপকথন শুধু চলতি সেশনের মেমোরিতে থাকে।</p>
       <h3>নিরাপত্তার রেকর্ড</h3><p>স্প্যাম ও অপব্যবহার ঠেকাতে IP ঠিকানার হ্যাশ করা (স্ক্র্যাম্বল) রূপ দিয়ে সাময়িক কাউন্টার রাখা হয়। আসল IP সংরক্ষণ করা হয় না।</p>`,
     en: `<h2>Privacy Policy</h2><p>We keep as little as possible. No accounts, no ads, no tracking cookies or outside analytics, and we never sell data.</p>
       <h3>Chats</h3><p>Only you and the other person see your conversation. The server just passes messages along; when you both leave, the chat is deleted. The only exception: a reported chat's recent messages are kept for review.</p>
       <h3>Who you are</h3><p>We never ask for a name, phone or email. Someone in another country sees only your country name — never your city or location.</p>
       <h3>What stays in your browser</h3><p>Your friends list, block list, language and theme choices are saved only in your own browser, not on our server.</p>
+      <h3>AI friend</h3><p>Messages in an AI friend chat are sent to Cloudflare Workers AI to generate replies. We do not store that chat; the conversation lives only in the current session's memory.</p>
       <h3>Safety records</h3><p>To stop spam and abuse we keep short-lived counters keyed by a hashed (scrambled) IP address. Raw IP addresses are not stored.</p>`,
   },
 };
@@ -212,10 +221,14 @@ function beep(freq = 880) {
 let ws = null;
 let myPublicId = null;
 let onlineCount = null;
-let state = 'idle'; // idle | searching | chatting | group
+let state = 'idle'; // idle | searching | chatting | group | ai
 let groupCode = null;      // current anonymous group code, when state === 'group'
 let groupCount = 0;
-let startMode = 'match';   // match | group-create | group-join
+let startMode = 'match';   // match | group-create | group-join | ai
+let aiPersona = 'female';  // female | male
+let aiName = null;         // consistent name for this AI session
+let aiReplyQueue = [];     // replies waiting for natural typing delay
+let aiTypingSince = 0;     // when the current typing indicator started
 let pendingGroupCode = null; // code from a /g/<code> link, before joining
 let partner = null; // {country, id, kind}
 let myCount = 0, partnerCount = 0, friendMin = 10;
@@ -329,6 +342,18 @@ function handle(msg) {
       $('groupBar').hidden = true;
       history.pushState(null, '', '/');
       break;
+    case 'ai_started': onAiStarted(msg); break;
+    case 'ai_msg_ack': {
+      const wrap = pending.get(msg.clientId);
+      if (wrap) {
+        wrap.dataset.msgId = msg.id;
+        const ticks = wrap.querySelector('.ticks');
+        if (ticks) { ticks.textContent = '✓✓'; ticks.classList.add('seen'); }
+        pending.delete(msg.clientId);
+      }
+      break;
+    }
+    case 'ai_reply': onAiReply(msg); break;
     case 'msg': onIncoming(msg); break;
     case 'msg_ack': onAck(msg); break;
     case 'counts':
@@ -461,7 +486,7 @@ function toggleReactPicker(wrap) {
     b.addEventListener('click', (e) => {
       e.stopPropagation();
       const id = wrap.dataset.msgId;
-      if (id) wsSend({ type: state === 'group' ? 'group_react' : 'react', msgId: id, emoji });
+      if (id && state !== 'ai') wsSend({ type: state === 'group' ? 'group_react' : 'react', msgId: id, emoji });
       showReaction(wrap, emoji);
       picker.remove();
     });
@@ -494,6 +519,7 @@ function onMatched(msg) {
   $('groupBar').hidden = true;
   $('nextBtn').hidden = false;
   $('blockBtn').hidden = false;
+  $('reportBtn').hidden = false;
   $('copyLinkBtn').hidden = true;
 
   const myCountry = $('countrySelect').value;
@@ -543,6 +569,7 @@ function onGroupJoined(msg) {
   $('nextBtn').hidden = true;
   $('friendBtn').hidden = true;
   $('blockBtn').hidden = true;
+  $('reportBtn').hidden = false;
   $('copyLinkBtn').hidden = false;
   $('groupBar').hidden = false;
   $('groupBarText').textContent = '🔗 ' + groupLink();
@@ -586,6 +613,54 @@ $('copyLinkBtn').addEventListener('click', () => { $('chatMenu').hidden = true; 
 $('copyLinkBtn2').addEventListener('click', copyGroupLink);
 $('shareLinkBtn').addEventListener('click', shareGroupLink);
 
+function onAiStarted(msg) {
+  state = 'ai';
+  aiName = msg.name;
+  aiPersona = msg.persona;
+  partner = null;
+  aiReplyQueue = [];
+  chatLog.length = 0;
+  $('chatBody').innerHTML = '';
+  $('searchOverlay').hidden = true;
+  $('startOverlay').hidden = true;
+  $('chatView').hidden = false;
+  $('typingLine').hidden = true;
+  $('iceBanner').hidden = true;
+  $('groupBar').hidden = true;
+  $('nextBtn').hidden = false;
+  $('friendBtn').hidden = true;
+  $('blockBtn').hidden = true;
+  $('reportBtn').hidden = true;
+  $('copyLinkBtn').hidden = true;
+  $('partnerTitle').textContent = msg.name;
+  $('partnerSub').textContent = L('AI বন্ধু · সাধারণ মানুষের মতো কথা বলে', 'AI friend · talks like a real person');
+  history.pushState(null, '', '/');
+  sysLine(L(`তুমি ${msg.name}-এর সাথে চ্যাট করছো — একজন AI বন্ধু। “পরেরজন” চাপলে নতুন নামের আরেকজন AI বন্ধু আসবে।`,
+            `You are chatting with ${msg.name} — an AI friend. Tap “Next” for a new AI friend with a new name.`));
+  updateSoundBtn();
+  $('composer').placeholder = L('কিছু লেখো…', 'Say something…');
+  $('composer').focus();
+  beep(1046);
+}
+function onAiReply(msg) {
+  if (state !== 'ai') return;
+  // Natural typing feel: keep "typing…" up for 1-2.5s scaled by reply
+  // length, counting from when the user sent their message (or from the
+  // greeting arriving), even if the AI answered faster.
+  const wantMs = Math.min(2500, Math.max(1000, 700 + msg.text.length * 18));
+  const waited = aiTypingSince ? Date.now() - aiTypingSince : wantMs;
+  const delay = Math.max(0, wantMs - waited);
+  aiReplyQueue.push(msg);
+  setTimeout(() => {
+    const next = aiReplyQueue.shift();
+    if (!next || state !== 'ai') return;
+    if (!aiReplyQueue.length) { $('typingLine').hidden = true; aiTypingSince = 0; }
+    addBubble('them', next.text, next.ts, next.id);
+    beep(880);
+    if (document.hidden) document.title = '💬 ' + L('নতুন মেসেজ — অচেনা', 'New message — Ochena');
+  }, delay);
+}
+
 function onIncoming(msg) {
   addBubble('them', msg.text, msg.ts, msg.id);
   $('typingLine').hidden = true;
@@ -611,6 +686,7 @@ function onAck(msg) {
 }
 
 function onWarning(msg) {
+  if (state === 'ai' && !aiReplyQueue.length) { $('typingLine').hidden = true; aiTypingSince = 0; }
   if (msg.clientId && pending.has(msg.clientId)) {
     const wrap = pending.get(msg.clientId);
     wrap.remove();
@@ -655,11 +731,16 @@ function onPartnerLeft(reason) {
 function sendMessage() {
   const box = $('composer');
   const text = box.value.trim();
-  if (!text || (state !== 'chatting' && state !== 'group')) return;
+  if (!text || (state !== 'chatting' && state !== 'group' && state !== 'ai')) return;
   const clientId = 'c' + Date.now() + Math.random().toString(16).slice(2, 8);
   const wrap = addBubble('me', text, Date.now(), null);
   pending.set(clientId, wrap);
-  if (state === 'group') {
+  if (state === 'ai') {
+    wsSend({ type: 'ai_msg', text, clientId });
+    if (!aiTypingSince) aiTypingSince = Date.now();
+    $('typingLine').hidden = false;
+    $('typingLine').textContent = L(`${aiName} লিখছেন…`, `${aiName} is typing…`);
+  } else if (state === 'group') {
     wsSend({ type: 'group_msg', text, clientId });
     wsSend({ type: 'group_typing', on: false });
   } else {
@@ -707,6 +788,14 @@ if (window.visualViewport) {
 $('sendBtn').addEventListener('click', sendMessage);
 
 $('nextBtn').addEventListener('click', () => {
+  if (state === 'ai') {
+    $('chatMenu').hidden = true;
+    aiTypingSince = Date.now();
+    $('typingLine').hidden = false;
+    $('typingLine').textContent = L('নতুন AI বন্ধু আসছে…', 'A new AI friend is coming…');
+    wsSend({ type: 'ai_next', persona: aiPersona });
+    return;
+  }
   if (state !== 'chatting') return;
   $('chatMenu').hidden = true;
   wsSend({ type: 'next' });
@@ -717,6 +806,13 @@ $('nextBtn').addEventListener('click', () => {
 $('leaveBtn').addEventListener('click', () => {
   $('chatMenu').hidden = true;
   if (state === 'group') { wsSend({ type: 'group_leave' }); return; }
+  if (state === 'ai') {
+    wsSend({ type: 'leave' });
+    state = 'idle'; aiName = null; aiReplyQueue = []; aiTypingSince = 0;
+    $('typingLine').hidden = true;
+    $('chatView').hidden = true;
+    return;
+  }
   wsSend({ type: 'leave' });
   state = 'idle'; partner = null;
   $('chatView').hidden = true;
@@ -902,6 +998,7 @@ function openStart(mode = 'match') {
   const isGroup = mode !== 'match';
   document.querySelector('#startOverlay .modal').classList.toggle('is-group', isGroup);
   $('matchFields').hidden = isGroup;
+  $('aiFields').hidden = mode !== 'ai';
   $('groupIntro').hidden = !isGroup;
   if (mode === 'group-create') {
     $('startTitle').textContent = L('অ্যানোনিমাস গ্রুপ তৈরি করো', 'Create anonymous group');
@@ -915,6 +1012,12 @@ function openStart(mode = 'match') {
       'তোমাকে একটা অ্যানোনিমাস গ্রুপে ডাকা হয়েছে। গ্রুপে কে কোন মেসেজ পাঠাল, কেউ দেখতে পায় না — তোমার মেসেজও না।',
       'You were invited to an anonymous group. Nobody in the group can see who sent which message — including yours.');
     $('joinBtn').textContent = L('গ্রুপে যোগ দাও', 'Join group');
+  } else if (mode === 'ai') {
+    $('startTitle').textContent = L('AI বন্ধুর সাথে চ্যাট', 'Chat with AI friend');
+    $('groupIntro').textContent = L(
+      'বান্ধবী বা বন্ধু বেছে নাও। AI একটা নাম নিয়ে সাধারণ মানুষের মতোই কথা বলবে — বাংলায়, Banglish-এ বা English-এ, তুমি যেভাবে লিখবে। এটা AI, আসল মানুষ নয়।',
+      'Choose a female or male friend. The AI takes one name and talks like a normal person — in Bengali, Banglish or English, matching how you write. It is an AI, not a real human.');
+    $('joinBtn').textContent = L('চ্যাট শুরু করো', 'Start chatting');
   } else {
     $('startTitle').textContent = t('beforeStart');
     $('joinBtn').textContent = t('findStranger');
@@ -925,13 +1028,16 @@ function openStart(mode = 'match') {
 $('startBtn').addEventListener('click', () => openStart('match'));
 $('startBtn2').addEventListener('click', () => openStart('match'));
 $('groupBtn').addEventListener('click', () => openStart('group-create'));
+$('aiBtn').addEventListener('click', () => openStart('ai'));
 $('ageCheck').addEventListener('change', (e) => { $('joinBtn').disabled = !e.target.checked; });
 document.querySelectorAll('.choice').forEach((btn) => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('.choice').forEach((b) => { b.classList.remove('is-active'); b.setAttribute('aria-checked', 'false'); });
+    const group = btn.closest('.choice-row');
+    group.querySelectorAll('.choice').forEach((b) => { b.classList.remove('is-active'); b.setAttribute('aria-checked', 'false'); });
     btn.classList.add('is-active');
     btn.setAttribute('aria-checked', 'true');
-    pref = btn.dataset.pref;
+    if (btn.dataset.pref) pref = btn.dataset.pref;
+    if (btn.dataset.persona) aiPersona = btn.dataset.persona;
   });
 });
 function joinQueue() {
@@ -956,7 +1062,10 @@ $('joinBtn').addEventListener('click', () => {
   if (!ws || ws.readyState !== 1) {
     return showStartError(L('সংযোগ হয়নি। একটু পরে আবার চেষ্টা করো।', 'Not connected yet. Try again in a moment.'));
   }
-  if (startMode === 'group-create') {
+  if (startMode === 'ai') {
+    wsSend({ type: 'ai_start', persona: aiPersona, turnstileToken });
+    $('startOverlay').hidden = true;
+  } else if (startMode === 'group-create') {
     wsSend({ type: 'group_create', turnstileToken });
     $('startOverlay').hidden = true;
   } else if (startMode === 'group-join') {
