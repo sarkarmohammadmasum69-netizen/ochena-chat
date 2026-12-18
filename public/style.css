@@ -313,7 +313,17 @@ body:has(.overlay:not([hidden])),body:has(.chat-view:not([hidden])){overflow:hid
   .footer{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
   .footer-links{flex-wrap:wrap;gap:6px 18px}
   .overlay{padding:8px}
-  .modal{padding:20px 16px;border-radius:22px;max-height:96dvh}
+  .modal{padding:20px 16px;border-radius:22px;max-height:calc(100dvh - 16px)}
+  /* group join/create: extra intro box makes the modal taller than a phone
+     screen — compact everything so title, human check and button all fit */
+  .modal.is-group{padding:16px 14px}
+  .modal.is-group h2{margin-bottom:9px}
+  .modal.is-group .rules{gap:6px}
+  .modal.is-group .rules li{padding:7px 10px;font-size:.88rem;line-height:1.38}
+  .modal.is-group .group-intro{padding:9px 11px;font-size:.92rem;line-height:1.42;margin:10px 0 0}
+  .modal.is-group #turnstileBox{margin-top:9px}
+  .modal.is-group .check-row{margin:10px 0 2px}
+  .modal.is-group #joinBtn{margin-top:10px}
   .modal h2{font-size:1.32rem;margin-bottom:12px}
   .rules{gap:8px;margin-bottom:4px}
   .rules li{padding:9px 12px;font-size:.93rem;line-height:1.45;border-radius:12px}
@@ -353,7 +363,7 @@ body:has(.overlay:not([hidden])),body:has(.chat-view:not([hidden])){overflow:hid
   .btn-next{padding:10px 10px}
 }
 @media (max-height:500px){
-  .modal{max-height:96dvh}
+  .modal{max-height:calc(100dvh - 16px)}
   .search-anim{width:96px;height:96px;margin-bottom:12px}
 }
 @media (prefers-reduced-motion:reduce){

@@ -900,6 +900,7 @@ function openStart(mode = 'match') {
   startMode = mode;
   showStartError('');
   const isGroup = mode !== 'match';
+  document.querySelector('#startOverlay .modal').classList.toggle('is-group', isGroup);
   $('matchFields').hidden = isGroup;
   $('groupIntro').hidden = !isGroup;
   if (mode === 'group-create') {
@@ -948,6 +949,8 @@ function joinQueue() {
 $('joinBtn').addEventListener('click', () => {
   if (!$('ageCheck').checked) return showStartError(L('আগে ১৮+ নিশ্চিত করো।', 'Please confirm you are 18+ first.'));
   if (turnstileSiteKey && !turnstileToken) {
+    maybeRenderTurnstile();
+    $('turnstileBox').scrollIntoView({ block: 'center', behavior: 'smooth' });
     return showStartError(L('আগে “Verify you are human” যাচাইটা শেষ করো।', 'Please complete the human check first.'));
   }
   if (!ws || ws.readyState !== 1) {
@@ -972,13 +975,18 @@ $('cancelSearchBtn').addEventListener('click', () => {
 // optional Cloudflare Turnstile (only when server provides a site key)
 fetch('/config').then((r) => r.json()).then((cfg) => {
   turnstileSiteKey = cfg.turnstileSiteKey || null;
+  // Group links auto-open the modal before /config returns, so the first
+  // maybeRenderTurnstile() call had no site key yet — render now if open.
+  if (!$('startOverlay').hidden) maybeRenderTurnstile();
 }).catch(() => { turnstileSiteKey = null; });
 let turnstileRendered = false;
 function maybeRenderTurnstile() {
   if (!turnstileSiteKey || turnstileRendered) return;
   turnstileRendered = true;
+  $('turnstileBox').style.minHeight = '65px';
   const s = document.createElement('script');
   s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+  s.onerror = () => { turnstileRendered = false; };
   s.onload = () => {
     if (window.turnstile) {
       window.turnstile.render('#turnstileBox', {

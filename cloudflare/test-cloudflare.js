@@ -228,6 +228,13 @@ async function main() {
     const groupHtml = await groupPage.text();
     check('GET /g/<code> serves the app', groupPage.status === 200 && groupHtml.includes('Ochena'),
       'status=' + groupPage.status);
+    // group link auto-opens the modal before /config returns — the human
+    // check must still render once the site key arrives (phone bug 18 Dec)
+    const appJs = await (await fetch(`${BASE}/app.js`)).text();
+    check('turnstile renders when /config arrives with modal open',
+      appJs.includes("if (!$('startOverlay').hidden) maybeRenderTurnstile();"));
+    const styleCss = await (await fetch(`${BASE}/style.css`)).text();
+    check('group modal has compact mobile styles', styleCss.includes('.modal.is-group .rules li'));
 
     const p = new Client('P'); const q = new Client('Q'); const r = new Client('R');
     await p.connect(); await q.connect(); await r.connect();
