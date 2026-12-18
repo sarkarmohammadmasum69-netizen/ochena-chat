@@ -90,12 +90,11 @@ function filterMessage(text) {
 // male friend; the AI chats like a normal person under ONE consistent
 // Bengali name for the whole session. The UI labels it "AI friend" and the
 // persona admits it if asked — friendly, never pretending to be a real
-// human when directly questioned. Replies come from Workers AI
-// (env.AI binding); if that is unavailable/errors, natural canned replies
-// keep the chat alive instead of breaking it.
-// Strongest first: the 8B model's Bengali was too weak (nonsense replies,
-// user screenshot 18 Dec 2026). 70B multilingual Bengali is far better.
-// Chain: primary -> smaller fallback -> canned replies (chat never breaks).
+// human when directly questioned. Provider chain: Google Gemini first
+// (env.GEMINI_API_KEY secret, best Bengali) -> Workers AI 70B -> 8B ->
+// natural canned replies, so the chat never breaks. The 8B model's
+// Bengali alone was too weak (nonsense replies, user screenshot
+// 18 Dec 2026); Gemini is primary for that reason.
 const AI_MODELS = [
   '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
   '@cf/meta/llama-3.1-8b-instruct-fast',
@@ -186,9 +185,88 @@ function aiSystemPrompt(persona, name) {
     'User: "আমার মন খারাপ" -> You: "আহারে, কি হইছে বলো তো? আমি শুনছি।"',
   ].join('\n');
 }
+
+// ---------- Gemini (primary AI provider) ----------
+// If a GEMINI_API_KEY secret is set (Cloudflare dashboard -> Worker ->
+// Settings -> Variables and Secrets -> Add -> Secret; keep_vars=true in
+// wrangler.toml keeps it across Git deploys), Gemini answers first — its
+// Bengali is far better than the Workers AI models. Any Gemini failure
+// (no key, quota 429, error, empty/filtered reply) falls through to the
+// Workers AI chain, then canned replies. The key goes in the
+// x-goog-api-key header only — never in the URL, never logged.
+const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+async function geminiReply(apiKey, session, text, fetchImpl) {
+  const doFetch = fetchImpl || fetch;
+  const contents = [
+    ...session.history.slice(-16).map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: m.content }],
+    })),
+    { role: 'user', parts: [{ text }] },
+  ];
+  for (const model of GEMINI_MODELS) {
+    // thinkingBudget 0 keeps flash replies fast/cheap; if the API rejects
+    // that field, retry the same model once without it.
+    for (const withThinking of [true, false]) {
+      const generationConfig = { temperature: 0.7, maxOutputTokens: 200 };
+      if (withThinking) generationConfig.thinkingConfig = { thinkingBudget: 0 };
+      let res;
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 15000);
+        try {
+          res = await doFetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+              body: JSON.stringify({
+                systemInstruction: { parts: [{ text: aiSystemPrompt(session.persona, session.name) }] },
+                contents,
+                generationConfig,
+              }),
+              signal: ctrl.signal,
+            },
+          );
+        } finally { clearTimeout(timer); }
+      } catch (err) {
+        console.log(`[ai-friend] gemini ${model} request failed:`, err && err.message);
+        return null; // network/timeout: go straight to Workers AI chain
+      }
+      if (!res.ok) {
+        let detail = '';
+        try { detail = (await res.text()).slice(0, 300); } catch { /* ignore */ }
+        console.log(`[ai-friend] gemini ${model} HTTP ${res.status}`);
+        if (withThinking && res.status === 400 && /thinking/i.test(detail)) continue;
+        if (res.status === 404 || /not found|not supported/i.test(detail)) break; // next Gemini model
+        return null; // quota/auth/other: Workers AI chain
+      }
+      let data = null;
+      try { data = await res.json(); } catch { /* ignore */ }
+      const parts = data && data.candidates && data.candidates[0]
+        && data.candidates[0].content && data.candidates[0].content.parts;
+      let reply = Array.isArray(parts)
+        ? parts.map((p) => (p && typeof p.text === 'string') ? p.text : '').join('').trim()
+        : '';
+      reply = reply.replace(new RegExp('^' + session.name.en + '\\s*:\\s*', 'i'), '').slice(0, 600).trim();
+      if (!reply || filterMessage(reply)) {
+        console.log(`[ai-friend] gemini ${model} empty/filtered reply, falling through`);
+        return null;
+      }
+      return { reply, source: model };
+    }
+  }
+  return null;
+}
+// ---------- end Gemini ----------
+
 // history: [{role:'user'|'assistant', content}] already capped by caller.
 async function aiReply(env, session, text) {
   const fallback = () => ({ reply: aiFallbackReply(text, session.history.length), source: 'fallback' });
+  if (env && env.GEMINI_API_KEY) {
+    const g = await geminiReply(env.GEMINI_API_KEY, session, text);
+    if (g) return g;
+  }
   if (!env || !env.AI || typeof env.AI.run !== 'function') return fallback();
   const messages = [
     { role: 'system', content: aiSystemPrompt(session.persona, session.name) },
@@ -211,7 +289,7 @@ async function aiReply(env, session, text) {
       console.log(`[ai-friend] model ${model} failed:`, err && err.message);
     }
   }
-  console.log('[ai-friend] all Workers AI models failed, using fallback');
+  console.log('[ai-friend] Gemini/Workers AI unavailable, using fallback');
   return fallback();
 }
 

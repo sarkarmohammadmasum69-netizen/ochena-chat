@@ -63,7 +63,7 @@ class Client {
 async function main() {
   const server = spawn('node', ['server.js'], {
     cwd: __dirname,
-    env: { ...process.env, PORT: String(PORT) },
+    env: { ...process.env, PORT: String(PORT), GEMINI_API_KEY: '' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let serverLog = '';
@@ -72,6 +72,63 @@ async function main() {
   await sleep(900);
 
   try {
+    // --- Gemini provider unit tests (mocked fetch, no real key) ---
+    {
+      const fs = require('fs');
+      const src = fs.readFileSync(__dirname + '/server.js', 'utf8');
+      const helper = src.slice(src.indexOf('// ---------- Gemini'),
+        src.indexOf('// ---------- end Gemini ----------'));
+      const aiSystemPrompt = () => 'SYSTEM PROMPT';
+      const filterMessage = (t) => (/017\d{8}/.test(t) ? 'phone' : null);
+      const geminiReply = eval(helper + '; geminiReply');
+      const session = { persona: 'female', name: { bn: 'ফারিয়া', en: 'Faria' },
+        history: [{ role: 'user', content: 'হাই' }, { role: 'assistant', content: 'হ্যালো!' }] };
+      const okJson = (text) => ({ ok: true, status: 200,
+        json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }),
+        text: async () => '' });
+
+      let seen = null;
+      const r1 = await geminiReply('TESTKEY', session, 'কি কর', async (url, opts) => {
+        seen = { url, opts }; return okJson('এইতো, গান শুনছি 😊 তুমি কি করো?');
+      });
+      check('Gemini reply parsed with source', !!r1 && r1.source === 'gemini-2.5-flash' && r1.reply.includes('গান শুনছি'));
+      check('Gemini key in header, never in URL',
+        seen.opts.headers['x-goog-api-key'] === 'TESTKEY' && !seen.url.includes('TESTKEY') && !seen.url.includes('key='));
+      const body = JSON.parse(seen.opts.body);
+      check('Gemini request shape (system + history roles + thinkingBudget 0)',
+        body.systemInstruction.parts[0].text === 'SYSTEM PROMPT'
+        && body.contents.length === 3
+        && body.contents[1].role === 'model'
+        && body.contents[2].parts[0].text === 'কি কর'
+        && body.generationConfig.thinkingConfig.thinkingBudget === 0);
+
+      const models404 = [];
+      const r2 = await geminiReply('TESTKEY', session, 'হাই', async (url) => {
+        models404.push(url);
+        if (url.includes('gemini-2.5-flash')) return { ok: false, status: 404,
+          text: async () => 'model not found', json: async () => ({}) };
+        return okJson('হ্যালো!');
+      });
+      check('Gemini 404 falls back to gemini-2.0-flash',
+        !!r2 && r2.source === 'gemini-2.0-flash' && models404.length === 2);
+
+      const r3 = await geminiReply('TESTKEY', session, 'হাই', async () => (
+        { ok: false, status: 429, text: async () => 'quota', json: async () => ({}) }));
+      check('Gemini 429 quota falls through to next provider', r3 === null);
+
+      let calls = 0;
+      const r4 = await geminiReply('TESTKEY', session, 'হাই', async (url, opts) => {
+        calls++;
+        if (JSON.parse(opts.body).generationConfig.thinkingConfig) {
+          return { ok: false, status: 400,
+            text: async () => 'thinkingConfig not supported', json: async () => ({}) };
+        }
+        return okJson('হ্যালো!');
+      });
+      check('Gemini thinkingConfig rejection retries without it',
+        !!r4 && r4.source === 'gemini-2.5-flash' && calls === 2);
+    }
+
     // homepage
     const res = await fetch(`http://127.0.0.1:${PORT}/`);
     const html = await res.text();

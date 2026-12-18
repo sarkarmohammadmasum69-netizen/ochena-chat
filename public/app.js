@@ -181,13 +181,13 @@ const DOCS = {
       <h3>চ্যাট</h3><p>তোমার কথোপকথন শুধু তোমরা দুজনেই দেখো। সার্ভার মেসেজ পৌঁছে দেয় মাত্র; দুজনেই বেরিয়ে গেলে চ্যাট মুছে যায়। একমাত্র ব্যতিক্রম: রিপোর্ট করা চ্যাটের শেষ মেসেজগুলো পর্যালোচনার জন্য রাখা হয়।</p>
       <h3>তুমি কে</h3><p>নাম, ফোন বা ইমেইল কখনো চাওয়া হয় না। অন্য দেশের মানুষ শুধু তোমার দেশের নাম দেখে — শহর বা লোকেশন নয়।</p>
       <h3>তোমার ব্রাউজারে যা থাকে</h3><p>বন্ধুর তালিকা, ব্লক তালিকা, ভাষা ও থিমের পছন্দ — সব শুধু তোমার নিজের ব্রাউজারেই সেভ থাকে, সার্ভারে নয়।</p>
-      <h3>AI বন্ধু</h3><p>AI বন্ধুর সাথে চ্যাটের মেসেজ উত্তর তৈরির জন্য Cloudflare Workers AI-তে পাঠানো হয়। আমরা সেই চ্যাট সংরক্ষণ করি না; কথোপকথন শুধু চলতি সেশনের মেমোরিতে থাকে।</p>
+      <h3>AI বন্ধু</h3><p>AI বন্ধুর সাথে চ্যাটের মেসেজ উত্তর তৈরির জন্য Google Gemini বা Cloudflare Workers AI-তে পাঠানো হয়। আমরা সেই চ্যাট সংরক্ষণ করি না; কথোপকথন শুধু চলতি সেশনের মেমোরিতে থাকে।</p>
       <h3>নিরাপত্তার রেকর্ড</h3><p>স্প্যাম ও অপব্যবহার ঠেকাতে IP ঠিকানার হ্যাশ করা (স্ক্র্যাম্বল) রূপ দিয়ে সাময়িক কাউন্টার রাখা হয়। আসল IP সংরক্ষণ করা হয় না।</p>`,
     en: `<h2>Privacy Policy</h2><p>We keep as little as possible. No accounts, no ads, no tracking cookies or outside analytics, and we never sell data.</p>
       <h3>Chats</h3><p>Only you and the other person see your conversation. The server just passes messages along; when you both leave, the chat is deleted. The only exception: a reported chat's recent messages are kept for review.</p>
       <h3>Who you are</h3><p>We never ask for a name, phone or email. Someone in another country sees only your country name — never your city or location.</p>
       <h3>What stays in your browser</h3><p>Your friends list, block list, language and theme choices are saved only in your own browser, not on our server.</p>
-      <h3>AI friend</h3><p>Messages in an AI friend chat are sent to Cloudflare Workers AI to generate replies. We do not store that chat; the conversation lives only in the current session's memory.</p>
+      <h3>AI friend</h3><p>Messages in an AI friend chat are sent to Google Gemini or Cloudflare Workers AI to generate replies. We do not store that chat; the conversation lives only in the current session's memory.</p>
       <h3>Safety records</h3><p>To stop spam and abuse we keep short-lived counters keyed by a hashed (scrambled) IP address. Raw IP addresses are not stored.</p>`,
   },
 };

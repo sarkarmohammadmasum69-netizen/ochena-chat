@@ -151,10 +151,10 @@ function filterMessage(text) {
 // male friend; the AI chats like a normal person under ONE consistent
 // Bengali name for the whole session. The UI labels it "AI friend" and the
 // persona admits it if asked — friendly, never pretending to be a real
-// human when directly questioned. NOTE: this Node version has no Workers
-// AI binding, so replies here are the natural canned fallback only; the
-// Cloudflare version (cloudflare/src/worker.js) uses real Workers AI with
-// the same fallback. aiSystemPrompt is kept for parity/documentation.
+// human when directly questioned. Provider chain mirrors the Cloudflare
+// version: Google Gemini first when GEMINI_API_KEY is set in the
+// environment, otherwise the natural canned fallback (Node has no
+// Workers AI binding). aiSystemPrompt is kept in sync with worker.js.
 const AI_MODELS = ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/meta/llama-3.1-8b-instruct-fast']; // Cloudflare only; Node uses canned replies
 const AI_NAMES = {
   female: [
@@ -233,12 +233,98 @@ function aiSystemPrompt(persona, name) {
     'You are an AI friend and the app labels you as one. If directly asked whether you are AI/a bot/a real human, admit honestly and lightly that you are an AI friend, then keep chatting naturally. Do not volunteer it otherwise.',
     'Adults only (18+). Keep it friendly and at most lightly flirty — never explicit sexual content, never anything involving minors. Never share or ask for phone numbers, emails, social media handles, addresses, links or money; if asked, playfully refuse and change the topic. Never claim a real address, workplace or family you can be visited at; keep personal details vague and light (city-level at most, e.g. Dhaka).',
     'If the user is sad or stressed, be kind and supportive like a good friend. Do not give medical, legal or financial advice beyond general friendly words.',
+    'MOST IMPORTANT: always answer what the user actually just said. If they ask a question, answer that question first. Use simple everyday words. One or two short sentences maximum. Never invent an unrelated topic, never say something that does not connect to their last message. If their message is very short (like "ভালো" or "হুম"), react to it naturally and ask one simple follow-up question.',
+    'Example of good replies (copy this style, do not copy the words):',
+    'User: "কি খবর তোমার?" -> You: "এইতো ভালো আছি 😊 তোমার কি খবর?"',
+    'User: "ভালো" -> You: "শুনে ভালো লাগলো! আজকের দিনটা কেমন গেল?"',
+    'User: "কি কর" -> You: "এইতো, বসে বসে গান শুনছি 😊 তুমি কি করো?"',
+    'User: "tumi kothay thako" -> You: "ami Dhaka te thaki. tumi kothay thako?"',
+    'User: "আমার মন খারাপ" -> You: "আহারে, কি হইছে বলো তো? আমি শুনছি।"',
   ].join('\n');
 }
+
+// ---------- Gemini (primary AI provider) ----------
+// If a GEMINI_API_KEY secret is set (Cloudflare dashboard -> Worker ->
+// Settings -> Variables and Secrets -> Add -> Secret; keep_vars=true in
+// wrangler.toml keeps it across Git deploys), Gemini answers first — its
+// Bengali is far better than the Workers AI models. Any Gemini failure
+// (no key, quota 429, error, empty/filtered reply) falls through to the
+// Workers AI chain, then canned replies. The key goes in the
+// x-goog-api-key header only — never in the URL, never logged.
+const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+async function geminiReply(apiKey, session, text, fetchImpl) {
+  const doFetch = fetchImpl || fetch;
+  const contents = [
+    ...session.history.slice(-16).map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: m.content }],
+    })),
+    { role: 'user', parts: [{ text }] },
+  ];
+  for (const model of GEMINI_MODELS) {
+    // thinkingBudget 0 keeps flash replies fast/cheap; if the API rejects
+    // that field, retry the same model once without it.
+    for (const withThinking of [true, false]) {
+      const generationConfig = { temperature: 0.7, maxOutputTokens: 200 };
+      if (withThinking) generationConfig.thinkingConfig = { thinkingBudget: 0 };
+      let res;
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 15000);
+        try {
+          res = await doFetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+              body: JSON.stringify({
+                systemInstruction: { parts: [{ text: aiSystemPrompt(session.persona, session.name) }] },
+                contents,
+                generationConfig,
+              }),
+              signal: ctrl.signal,
+            },
+          );
+        } finally { clearTimeout(timer); }
+      } catch (err) {
+        console.log(`[ai-friend] gemini ${model} request failed:`, err && err.message);
+        return null; // network/timeout: go straight to Workers AI chain
+      }
+      if (!res.ok) {
+        let detail = '';
+        try { detail = (await res.text()).slice(0, 300); } catch { /* ignore */ }
+        console.log(`[ai-friend] gemini ${model} HTTP ${res.status}`);
+        if (withThinking && res.status === 400 && /thinking/i.test(detail)) continue;
+        if (res.status === 404 || /not found|not supported/i.test(detail)) break; // next Gemini model
+        return null; // quota/auth/other: Workers AI chain
+      }
+      let data = null;
+      try { data = await res.json(); } catch { /* ignore */ }
+      const parts = data && data.candidates && data.candidates[0]
+        && data.candidates[0].content && data.candidates[0].content.parts;
+      let reply = Array.isArray(parts)
+        ? parts.map((p) => (p && typeof p.text === 'string') ? p.text : '').join('').trim()
+        : '';
+      reply = reply.replace(new RegExp('^' + session.name.en + '\\s*:\\s*', 'i'), '').slice(0, 600).trim();
+      if (!reply || filterMessage(reply)) {
+        console.log(`[ai-friend] gemini ${model} empty/filtered reply, falling through`);
+        return null;
+      }
+      return { reply, source: model };
+    }
+  }
+  return null;
+}
+// ---------- end Gemini ----------
+
 // history: [{role:'user'|'assistant', content}] already capped by caller.
-// Node has no AI binding: always the canned fallback (see note above).
+// Gemini when GEMINI_API_KEY is set, else canned fallback (see note above).
 async function aiReply(env, session, text) {
-  void env;
+  const key = (env && env.GEMINI_API_KEY) || process.env.GEMINI_API_KEY;
+  if (key) {
+    const g = await geminiReply(key, session, text);
+    if (g) return g;
+  }
   return { reply: aiFallbackReply(text, session.history.length), source: 'fallback' };
 }
 
