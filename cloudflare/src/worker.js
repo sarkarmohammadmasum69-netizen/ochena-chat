@@ -19,6 +19,15 @@
 
 const MAX_MESSAGE_LENGTH = 1000;
 const FRIEND_MIN_MESSAGES = 10;
+const GROUP_MAX_MEMBERS = 50;
+const GROUP_CODE_RE = /^[A-Za-z0-9]{8,16}$/;
+// Unambiguous alphabet (no 0/O, 1/l/I) — 10 chars ≈ 58 bits, unguessable.
+const GROUP_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+function makeGroupCode() {
+  const bytes = new Uint8Array(10);
+  crypto.getRandomValues(bytes);
+  return [...bytes].map((b) => GROUP_CODE_ALPHABET[b % GROUP_CODE_ALPHABET.length]).join('');
+}
 
 const ICEBREAKERS = [
   { bn: 'আজকের দিনের সবচেয়ে ভালো মুহূর্ত কোনটা ছিল?', en: 'What was the best moment of your day today?' },
@@ -98,6 +107,11 @@ export default {
       headers.set('x-ochena-ip', request.headers.get('CF-Connecting-IP') || 'unknown');
       return lobby.fetch(new Request(request.url, { headers }));
     }
+    // Anonymous group links: /g/<code> serves the same app; app.js reads
+    // the code from the path and opens the group join flow.
+    if (/^\/g\/[A-Za-z0-9]{8,16}\/?$/.test(url.pathname)) {
+      return withSecurityHeaders(await env.ASSETS.fetch(new Request(new URL('/', request.url), request)));
+    }
     return withSecurityHeaders(await env.ASSETS.fetch(request));
   },
 };
@@ -109,6 +123,7 @@ export class Lobby {
     this.env = env;
     this.clients = new Map(); // ws -> client record
     this.rooms = new Map(); // roomId -> room
+    this.groups = new Map(); // group code -> {code, members:Set, recent:[]}
     this.reports = []; // memory only, capped (lost on hibernation)
     this.ipCounters = new Map(); // hashed IP -> {count, resetAt} (memory only)
     this.onlineTimer = null;
@@ -144,6 +159,7 @@ export class Lobby {
         recent: att.recent || [],
         pendingInviteFrom: att.pendingInviteFrom || null,
         humanVerified: !!att.humanVerified,
+        groupCode: att.groupCode || null,
       };
       this.clients.set(ws, client);
     }
@@ -170,6 +186,14 @@ export class Lobby {
       };
       members.forEach((m) => { m.room = room; });
       this.rooms.set(roomId, room);
+    }
+    // Rebuild anonymous groups from attachments. Recent messages are
+    // memory-only (for reports) and are not restored after hibernation.
+    for (const client of this.clients.values()) {
+      if (!client.groupCode) continue;
+      let group = this.groups.get(client.groupCode);
+      if (!group) { group = { code: client.groupCode, members: new Set(), recent: [] }; this.groups.set(client.groupCode, group); }
+      group.members.add(client);
     }
   }
 
@@ -199,6 +223,7 @@ export class Lobby {
       ipHash: client.ipHash,
       pendingInviteFrom: client.pendingInviteFrom || null,
       humanVerified: !!client.humanVerified,
+      groupCode: client.groupCode || null,
     };
     try {
       client.ws.serializeAttachment(att);
@@ -319,6 +344,60 @@ export class Lobby {
     return partner;
   }
 
+  // ---------- anonymous groups ----------
+  // A group is a link (/g/<code>). Everyone in it is fully anonymous:
+  // broadcasts never carry a sender id, name, country or any per-user
+  // marker, so nobody can tell who sent which message. Only the member
+  // count and identity-free join/leave notices are shared.
+  groupOf(client) {
+    return client.groupCode ? this.groups.get(client.groupCode) || null : null;
+  }
+
+  broadcastGroup(group, obj, except = null) {
+    for (const m of group.members) if (m !== except) this.send(m, obj);
+  }
+
+  joinGroup(client, code, created = false) {
+    let group = this.groups.get(code);
+    if (!group) { group = { code, members: new Set(), recent: [] }; this.groups.set(code, group); }
+    if (!group.members.has(client) && group.members.size >= GROUP_MAX_MEMBERS) {
+      return this.send(client, { type: 'error', code: 'group_full' });
+    }
+    group.members.add(client);
+    client.groupCode = code;
+    client.queued = false;
+    client.queuedAt = 0;
+    this.persist(client);
+    this.send(client, { type: 'group_joined', code, count: group.members.size, created });
+    this.broadcastGroup(group, { type: 'group_presence', event: 'joined', count: group.members.size }, client);
+  }
+
+  leaveGroup(client, { notifySelf = false } = {}) {
+    const group = this.groupOf(client);
+    client.groupCode = null;
+    if (!group) { if (notifySelf) this.send(client, { type: 'group_left' }); return; }
+    group.members.delete(client);
+    this.persist(client);
+    if (group.members.size === 0) {
+      group.recent.length = 0; // chat content deleted with the group
+      this.groups.delete(group.code);
+    } else {
+      this.broadcastGroup(group, { type: 'group_presence', event: 'left', count: group.members.size });
+    }
+    if (notifySelf) this.send(client, { type: 'group_left' });
+  }
+
+  // Turnstile tokens are single-use: verify once per connection, then
+  // Next/requeue/group actions on the same socket need no fresh token.
+  async ensureHuman(client, token) {
+    if (client.humanVerified) return true;
+    const ok = await this.verifyTurnstile(token, client.rawIp || 'unknown');
+    if (!ok) { this.send(client, { type: 'error', code: 'bot_check_failed' }); return false; }
+    client.humanVerified = true;
+    this.persist(client);
+    return true;
+  }
+
   async verifyTurnstile(token, ip) {
     if (!this.env.TURNSTILE_SECRET_KEY) return true; // not configured -> skip cleanly
     if (!token) return false;
@@ -381,6 +460,7 @@ export class Lobby {
       friendAsked: [],
       recent: [],
       pendingInviteFrom: null,
+      groupCode: null,
       rawIp, // memory only, for Turnstile; never persisted or sent to users
     };
     this.clients.set(serverWs, client);
@@ -415,16 +495,9 @@ export class Lobby {
       }
 
       case 'join': {
-        if (client.room) return;
+        if (client.room || client.groupCode) return;
         if (!client.publicId) return this.send(client, { type: 'error', code: 'identify_first' });
-        // Turnstile tokens are single-use: verify once per connection, then
-        // Next/requeue on the same socket must not demand a fresh token.
-        if (!client.humanVerified) {
-          const ok = await this.verifyTurnstile(msg.turnstileToken, client.rawIp || 'unknown');
-          if (!ok) return this.send(client, { type: 'error', code: 'bot_check_failed' });
-          client.humanVerified = true;
-          this.persist(client);
-        }
+        if (!(await this.ensureHuman(client, msg.turnstileToken))) return;
         client.country = ['BD', 'MY', 'OTHER'].includes(msg.country) ? msg.country : client.country;
         client.pref = msg.pref === 'bd' ? 'bd' : 'world';
         if (Array.isArray(msg.blocks)) client.blocks = new Set(msg.blocks.filter((f) => typeof f === 'string').slice(0, 200));
@@ -499,6 +572,7 @@ export class Lobby {
       }
 
       case 'leave': {
+        if (client.groupCode) { this.leaveGroup(client, { notifySelf: true }); break; }
         this.endRoom(client, { reason: 'left' });
         this.removeFromQueue(client);
         this.send(client, { type: 'left' });
@@ -607,6 +681,92 @@ export class Lobby {
         break;
       }
 
+      case 'group_create': {
+        if (client.room || client.groupCode) return;
+        if (!client.publicId) return this.send(client, { type: 'error', code: 'identify_first' });
+        if (!(await this.ensureHuman(client, msg.turnstileToken))) return;
+        let code = makeGroupCode();
+        while (this.groups.has(code)) code = makeGroupCode();
+        this.joinGroup(client, code, true);
+        break;
+      }
+
+      case 'group_join': {
+        if (client.room || client.groupCode) return;
+        if (!client.publicId) return this.send(client, { type: 'error', code: 'identify_first' });
+        if (typeof msg.code !== 'string' || !GROUP_CODE_RE.test(msg.code)) {
+          return this.send(client, { type: 'error', code: 'group_invalid' });
+        }
+        if (!(await this.ensureHuman(client, msg.turnstileToken))) return;
+        this.joinGroup(client, msg.code, false);
+        break;
+      }
+
+      case 'group_msg': {
+        const group = this.groupOf(client);
+        if (!group) return;
+        const text = typeof msg.text === 'string' ? msg.text.trim().slice(0, MAX_MESSAGE_LENGTH) : '';
+        if (!text) return;
+        const t = Date.now();
+        client.msgTimes = client.msgTimes.filter((x) => t - x < 10000);
+        if (client.msgTimes.length >= 12) {
+          return this.send(client, { type: 'warning', code: 'rate', clientId: msg.clientId });
+        }
+        client.msgTimes.push(t);
+        const blocked = filterMessage(text);
+        if (blocked) {
+          this.persist(client);
+          return this.send(client, { type: 'warning', code: blocked, clientId: msg.clientId });
+        }
+        const id = crypto.randomUUID();
+        // Recent messages kept in memory only so a report can include
+        // them — with NO sender recorded, preserving anonymity.
+        group.recent.push({ text: text.slice(0, 200), ts: t });
+        if (group.recent.length > 30) group.recent.shift();
+        this.persist(client);
+        // No sender id/name/marker in the broadcast — fully anonymous.
+        this.broadcastGroup(group, { type: 'group_msg', id, text, ts: t }, client);
+        this.send(client, { type: 'group_msg_ack', id, clientId: msg.clientId, ts: t });
+        break;
+      }
+
+      case 'group_typing': {
+        const group = this.groupOf(client);
+        if (!group) return;
+        this.broadcastGroup(group, { type: 'group_typing', on: !!msg.on }, client);
+        break;
+      }
+
+      case 'group_react': {
+        const group = this.groupOf(client);
+        if (!group) return;
+        const emoji = ['❤️', '😂', '👍', '😮', '😢', '🙏'].includes(msg.emoji) ? msg.emoji : null;
+        if (!emoji || typeof msg.msgId !== 'string') return;
+        this.broadcastGroup(group, { type: 'group_react', msgId: msg.msgId, emoji }, client);
+        break;
+      }
+
+      case 'group_report': {
+        const group = this.groupOf(client);
+        if (!group) return;
+        const reason = ['spam', 'abuse', 'underage', 'bot', 'other'].includes(msg.reason) ? msg.reason : 'other';
+        this.reports.push({
+          at: new Date().toISOString(), reason, group: group.code,
+          reporter: client.publicId, reported: null, // sender is anonymous by design
+          recent: group.recent.slice(-30),
+        });
+        if (this.reports.length > 200) this.reports.shift();
+        console.log(`[group-report] ${reason} group=${group.code} reporter=${client.publicId}`);
+        this.leaveGroup(client);
+        this.send(client, { type: 'group_reported' });
+        break;
+      }
+
+      case 'group_leave': {
+        this.leaveGroup(client, { notifySelf: true });
+        break;
+      }
+
       case 'ping': this.send(client, { type: 'pong' }); break;
       default: break;
     }
@@ -618,6 +778,7 @@ export class Lobby {
     if (!client) return;
     this.clients.delete(ws);
     client.queued = false;
+    this.leaveGroup(client);
     this.endRoom(client, { reason: 'disconnected' });
     if (client.publicId) this.notifyPresence(client, false);
     this.broadcastOnline();

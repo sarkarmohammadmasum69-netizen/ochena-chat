@@ -18,6 +18,14 @@ const TURNSTILE_SITE_KEY = process.env.TURNSTILE_SITE_KEY || '';
 const TURNSTILE_SECRET_KEY = process.env.TURNSTILE_SECRET_KEY || '';
 const MAX_MESSAGE_LENGTH = 1000;
 const FRIEND_MIN_MESSAGES = 10;
+const GROUP_MAX_MEMBERS = 50;
+const GROUP_CODE_RE = /^[A-Za-z0-9]{8,16}$/;
+// Unambiguous alphabet (no 0/O, 1/l/I) — 10 chars ≈ 58 bits, unguessable.
+const GROUP_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+function makeGroupCode() {
+  const bytes = crypto.randomBytes(10);
+  return [...bytes].map((b) => GROUP_CODE_ALPHABET[b % GROUP_CODE_ALPHABET.length]).join('');
+}
 
 const ICEBREAKERS = [
   { bn: 'আজকের দিনের সবচেয়ে ভালো মুহূর্ত কোনটা ছিল?', en: 'What was the best moment of your day today?' },
@@ -70,7 +78,10 @@ const server = http.createServer((req, res) => {
     return res.end(JSON.stringify({ ok: true, online: clients.size }));
   }
 
-  let filePath = url.pathname === '/' ? '/index.html' : url.pathname;
+  // Anonymous group links: /g/<code> serves the same app; app.js reads
+  // the code from the path and opens the group join flow.
+  let filePath = url.pathname === '/' || /^\/g\/[A-Za-z0-9]{8,16}\/?$/.test(url.pathname)
+    ? '/index.html' : url.pathname;
   filePath = path.normalize(path.join(PUBLIC_DIR, filePath));
   if (!filePath.startsWith(PUBLIC_DIR)) {
     res.writeHead(403); return res.end('Forbidden');
@@ -87,6 +98,7 @@ const clients = new Map();      // ws -> client record
 const byPublicId = new Map();   // publicId -> client record (for friends/presence)
 const queue = [];               // clients waiting for a match
 const reports = [];             // reported chats, memory only, capped
+const groups = new Map();       // group code -> {code, members:Set, recent:[]}
 const ipCounters = new Map();   // hashed IP -> {count, resetAt}
 
 function hash(value) {
@@ -200,6 +212,55 @@ function endRoom(client, { notifyPartner = true, reason = 'left' } = {}) {
   return partner;
 }
 
+// ---------- anonymous groups ----------
+// A group is a link (/g/<code>). Everyone in it is fully anonymous:
+// broadcasts never carry a sender id, name, country or any per-user
+// marker, so nobody can tell who sent which message. Only the member
+// count and identity-free join/leave notices are shared.
+function groupOf(client) {
+  return client.groupCode ? groups.get(client.groupCode) || null : null;
+}
+
+function broadcastGroup(group, obj, except = null) {
+  for (const m of group.members) if (m !== except) send(m, obj);
+}
+
+function joinGroup(client, code, created = false) {
+  let group = groups.get(code);
+  if (!group) { group = { code, members: new Set(), recent: [] }; groups.set(code, group); }
+  if (!group.members.has(client) && group.members.size >= GROUP_MAX_MEMBERS) {
+    return send(client, { type: 'error', code: 'group_full' });
+  }
+  group.members.add(client);
+  client.groupCode = code;
+  removeFromQueue(client);
+  send(client, { type: 'group_joined', code, count: group.members.size, created });
+  broadcastGroup(group, { type: 'group_presence', event: 'joined', count: group.members.size }, client);
+}
+
+function leaveGroup(client, { notifySelf = false } = {}) {
+  const group = groupOf(client);
+  client.groupCode = null;
+  if (!group) { if (notifySelf) send(client, { type: 'group_left' }); return; }
+  group.members.delete(client);
+  if (group.members.size === 0) {
+    group.recent.length = 0; // chat content deleted with the group
+    groups.delete(group.code);
+  } else {
+    broadcastGroup(group, { type: 'group_presence', event: 'left', count: group.members.size });
+  }
+  if (notifySelf) send(client, { type: 'group_left' });
+}
+
+// Turnstile tokens are single-use: verify once per connection.
+async function ensureHuman(client, token, ip) {
+  if (client.humanVerified) return true;
+  const ok = await verifyTurnstile(token, ip);
+  if (!ok) { send(client, { type: 'error', code: 'bot_check_failed' }); return false; }
+  client.humanVerified = true;
+  return true;
+}
+
 async function verifyTurnstile(token, ip) {
   if (!TURNSTILE_SECRET_KEY) return true; // not configured -> skip cleanly
   if (!token) return false;
@@ -237,6 +298,7 @@ wss.on('connection', (ws, req) => {
     blocks: new Set(),
     friends: new Set(),
     room: null,
+    groupCode: null,
     queued: false,
     msgTimes: [],
     ipHash,
@@ -267,14 +329,9 @@ wss.on('connection', (ws, req) => {
       }
 
       case 'join': {
-        if (client.room) return;
+        if (client.room || client.groupCode) return;
         if (!client.publicId) return send(client, { type: 'error', code: 'identify_first' });
-        // Turnstile tokens are single-use: verify once per connection.
-        if (!client.humanVerified) {
-          const ok = await verifyTurnstile(msg.turnstileToken, rawIp);
-          if (!ok) return send(client, { type: 'error', code: 'bot_check_failed' });
-          client.humanVerified = true;
-        }
+        if (!(await ensureHuman(client, msg.turnstileToken, rawIp))) return;
         client.country = ['BD', 'MY', 'OTHER'].includes(msg.country) ? msg.country : client.country;
         client.pref = msg.pref === 'bd' ? 'bd' : 'world';
         if (Array.isArray(msg.blocks)) client.blocks = new Set(msg.blocks.filter((f) => typeof f === 'string').slice(0, 500));
@@ -346,6 +403,7 @@ wss.on('connection', (ws, req) => {
       }
 
       case 'leave': {
+        if (client.groupCode) { leaveGroup(client, { notifySelf: true }); break; }
         endRoom(client, { reason: 'left' });
         removeFromQueue(client);
         send(client, { type: 'left' });
@@ -446,6 +504,90 @@ wss.on('connection', (ws, req) => {
         break;
       }
 
+      case 'group_create': {
+        if (client.room || client.groupCode) return;
+        if (!client.publicId) return send(client, { type: 'error', code: 'identify_first' });
+        if (!(await ensureHuman(client, msg.turnstileToken, rawIp))) return;
+        let code = makeGroupCode();
+        while (groups.has(code)) code = makeGroupCode();
+        joinGroup(client, code, true);
+        break;
+      }
+
+      case 'group_join': {
+        if (client.room || client.groupCode) return;
+        if (!client.publicId) return send(client, { type: 'error', code: 'identify_first' });
+        if (typeof msg.code !== 'string' || !GROUP_CODE_RE.test(msg.code)) {
+          return send(client, { type: 'error', code: 'group_invalid' });
+        }
+        if (!(await ensureHuman(client, msg.turnstileToken, rawIp))) return;
+        joinGroup(client, msg.code, false);
+        break;
+      }
+
+      case 'group_msg': {
+        const group = groupOf(client);
+        if (!group) return;
+        const text = typeof msg.text === 'string' ? msg.text.trim().slice(0, MAX_MESSAGE_LENGTH) : '';
+        if (!text) return;
+        const t = Date.now();
+        client.msgTimes = client.msgTimes.filter((x) => t - x < 10000);
+        if (client.msgTimes.length >= 12) {
+          return send(client, { type: 'warning', code: 'rate', clientId: msg.clientId });
+        }
+        client.msgTimes.push(t);
+        const blocked = filterMessage(text);
+        if (blocked) {
+          return send(client, { type: 'warning', code: blocked, clientId: msg.clientId });
+        }
+        const id = crypto.randomUUID();
+        // Recent messages kept in memory only so a report can include
+        // them — with NO sender recorded, preserving anonymity.
+        group.recent.push({ text: text.slice(0, 200), ts: t });
+        if (group.recent.length > 30) group.recent.shift();
+        // No sender id/name/marker in the broadcast — fully anonymous.
+        broadcastGroup(group, { type: 'group_msg', id, text, ts: t }, client);
+        send(client, { type: 'group_msg_ack', id, clientId: msg.clientId, ts: t });
+        break;
+      }
+
+      case 'group_typing': {
+        const group = groupOf(client);
+        if (!group) return;
+        broadcastGroup(group, { type: 'group_typing', on: !!msg.on }, client);
+        break;
+      }
+
+      case 'group_react': {
+        const group = groupOf(client);
+        if (!group) return;
+        const emoji = ['❤️', '😂', '👍', '😮', '😢', '🙏'].includes(msg.emoji) ? msg.emoji : null;
+        if (!emoji || typeof msg.msgId !== 'string') return;
+        broadcastGroup(group, { type: 'group_react', msgId: msg.msgId, emoji }, client);
+        break;
+      }
+
+      case 'group_report': {
+        const group = groupOf(client);
+        if (!group) return;
+        const reason = ['spam', 'abuse', 'underage', 'bot', 'other'].includes(msg.reason) ? msg.reason : 'other';
+        reports.push({
+          at: new Date().toISOString(), reason, group: group.code,
+          reporter: client.publicId, reported: null, // sender is anonymous by design
+          recent: group.recent.slice(-30),
+        });
+        if (reports.length > 200) reports.shift();
+        console.log(`[group-report] ${reason} group=${group.code} reporter=${client.publicId}`);
+        leaveGroup(client);
+        send(client, { type: 'group_reported' });
+        break;
+      }
+
+      case 'group_leave': {
+        leaveGroup(client, { notifySelf: true });
+        break;
+      }
+
       case 'ping': send(client, { type: 'pong' }); break;
       default: break;
     }
@@ -453,6 +595,7 @@ wss.on('connection', (ws, req) => {
 
   ws.on('close', () => {
     removeFromQueue(client);
+    leaveGroup(client);
     endRoom(client, { reason: 'disconnected' });
     clients.delete(ws);
     if (client.publicId && byPublicId.get(client.publicId) === client) {

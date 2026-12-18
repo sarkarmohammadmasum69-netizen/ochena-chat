@@ -360,3 +360,19 @@ body:has(.overlay:not([hidden])),body:has(.chat-view:not([hidden])){overflow:hid
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
   html{scroll-behavior:auto}
 }
+
+/* anonymous groups */
+.group-note{color:var(--muted);font-weight:600;margin:-14px 0 26px;max-width:520px}
+.group-intro{background:color-mix(in srgb,var(--teal) 12%,var(--card));border:1px solid color-mix(in srgb,var(--teal) 40%,transparent);
+  border-radius:14px;padding:12px 14px;font-weight:700;margin:14px 0 4px}
+.group-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 16px 0;padding:11px 14px;border-radius:16px;
+  background:color-mix(in srgb,var(--teal) 10%,var(--card));border:1px dashed color-mix(in srgb,var(--teal) 45%,transparent)}
+.group-bar-text{flex:1;min-width:180px;font-weight:700;font-size:.92rem;overflow-wrap:anywhere}
+.group-bar-btns{display:flex;gap:8px}
+.group-bar-btn{padding:9px 15px;border-radius:11px;font-size:.92rem;min-height:44px}
+@media (max-width:640px){
+  .group-note{margin:-4px 0 22px}
+  .group-bar{margin:11px 12px 0;padding:10px 12px}
+  .group-bar-btns{width:100%}
+  .group-bar-btn{flex:1}
+}

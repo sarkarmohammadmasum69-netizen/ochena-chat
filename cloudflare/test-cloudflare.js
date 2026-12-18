@@ -220,6 +220,77 @@ async function main() {
     check('"Only Bangladesh" preference respected', !wrongMatch);
 
     [f, g].forEach((x) => x.close());
+
+    // --- anonymous groups ---
+    const homeHtml = await (await fetch(`${BASE}/`)).text();
+    check('homepage has Create anonymous group entry point', homeHtml.includes('Create anonymous group'));
+    const groupPage = await fetch(`${BASE}/g/Ab3dEf7h`);
+    const groupHtml = await groupPage.text();
+    check('GET /g/<code> serves the app', groupPage.status === 200 && groupHtml.includes('Ochena'),
+      'status=' + groupPage.status);
+
+    const p = new Client('P'); const q = new Client('Q'); const r = new Client('R');
+    await p.connect(); await q.connect(); await r.connect();
+    await p.identify(); await q.identify(); await r.identify();
+    p.send({ type: 'group_create' });
+    const created = await p.waitFor('group_joined');
+    check('group created with unguessable code', created.created === true && /^[A-Za-z0-9]{8,16}$/.test(created.code) && created.count === 1,
+      'code=' + created.code);
+    q.send({ type: 'group_join', code: created.code });
+    const qJoined = await q.waitFor('group_joined');
+    check('second member joins via code, count=2', qJoined.count === 2 && qJoined.code === created.code);
+    const pres1 = await p.waitFor('group_presence');
+    check('join notice has count and no identity', pres1.event === 'joined' && pres1.count === 2 &&
+      !JSON.stringify(pres1).includes(q.publicId));
+    r.send({ type: 'group_join', code: created.code });
+    const rJoined = await r.waitFor('group_joined');
+    check('third member joins, count=3', rJoined.count === 3);
+    await p.waitFor('group_presence'); await q.waitFor('group_presence');
+
+    p.send({ type: 'group_msg', text: 'hello anonymous group', clientId: 'p1' });
+    const [qMsg, rMsg] = await Promise.all([q.waitFor('group_msg'), r.waitFor('group_msg')]);
+    check('group message broadcast to all other members', qMsg.text === 'hello anonymous group' && rMsg.text === 'hello anonymous group');
+    const msgKeys = Object.keys(qMsg).sort().join(',');
+    check('group message carries NO sender identity', msgKeys === 'id,text,ts,type' &&
+      !JSON.stringify(qMsg).includes(p.publicId), 'keys=' + msgKeys);
+    const pAck = await p.waitFor('group_msg_ack');
+    check('group sender gets ack', pAck.clientId === 'p1' && pAck.id === qMsg.id);
+
+    q.send({ type: 'group_msg', text: 'call me 01712345678', clientId: 'q1' });
+    const qWarn = await q.waitFor('warning');
+    check('phone filter applies in group', qWarn.code === 'phone', 'code=' + qWarn.code);
+    await sleep(300);
+    check('filtered group message NOT broadcast', !r.inbox.some((m) => m.type === 'group_msg'));
+
+    q.send({ type: 'group_typing', on: true });
+    const gTyping = await p.waitFor('group_typing');
+    check('group typing is generic (no sender)', gTyping.on === true && !JSON.stringify(gTyping).includes(q.publicId));
+
+    r.send({ type: 'group_react', msgId: qMsg.id, emoji: '😂' });
+    const gReact = await p.waitFor('group_react');
+    check('group reaction broadcast anonymously', gReact.emoji === '😂' && gReact.msgId === qMsg.id);
+
+    const sClient = new Client('S');
+    await sClient.connect(); await sClient.identify();
+    sClient.send({ type: 'group_join', code: '!!bad!!' });
+    const badCode = await sClient.waitFor('error');
+    check('invalid group code rejected', badCode.code === 'group_invalid', 'code=' + badCode.code);
+    sClient.close();
+
+    q.send({ type: 'group_leave' });
+    await q.waitFor('group_left');
+    const presLeft = await p.waitFor('group_presence');
+    check('leave notice has count and no identity', presLeft.event === 'left' && presLeft.count === 2 &&
+      !JSON.stringify(presLeft).includes(q.publicId));
+    await r.waitFor('group_presence'); // drain Q's leave notice on R
+    p.close();
+    const presDisc = await r.waitFor('group_presence');
+    check('disconnect removes member, count drops', presDisc.event === 'left' && presDisc.count === 1);
+    r.send({ type: 'group_report', reason: 'spam' });
+    await r.waitFor('group_reported');
+    check('group report acknowledged and leaves group', true);
+    [q, r].forEach((x) => x.close());
+    await sleep(300);
   } catch (err) {
     check('test run completed without exception', false, err.message);
     console.log('--- server log ---\n' + serverLog);

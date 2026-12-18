@@ -47,7 +47,12 @@
           <span data-i18n="startChat">Start chatting</span>
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
         </button>
+        <button class="btn btn-ghost btn-lg" id="groupBtn" type="button">
+          <span data-i18n="createGroup">Create anonymous group</span>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        </button>
       </div>
+      <p class="group-note" data-i18n="groupNote">Or make a private group link for your friends — in the group, nobody can see who sent which message.</p>
       <ul class="trust-row">
         <li><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg><span data-i18n="trust1">No signup</span></li>
         <li><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg><span data-i18n="trust2">Text only, no camera</span></li>
@@ -143,6 +148,8 @@
       <li>📢 <span data-i18n="rule5">No spam, ads or scams. Report problems instead.</span></li>
     </ul>
 
+    <p class="group-intro" id="groupIntro" hidden></p>
+    <div id="matchFields">
     <label class="field-label" for="countrySelect" data-i18n="yourCountry">Which country are you in?</label>
     <select id="countrySelect" class="select">
       <option value="BD">🇧🇩 Bangladesh</option>
@@ -154,6 +161,7 @@
     <div class="choice-row" role="radiogroup" aria-label="Partner preference">
       <button type="button" class="choice is-active" data-pref="world" role="radio" aria-checked="true">🌍 <span data-i18n="worldwide">Worldwide</span></button>
       <button type="button" class="choice" data-pref="bd" role="radio" aria-checked="false">🇧🇩 <span data-i18n="onlyBd">Only Bangladesh</span></button>
+    </div>
     </div>
 
     <div id="turnstileBox"></div>
@@ -196,6 +204,7 @@
         <div class="menu-wrap">
           <button class="icon-btn" id="menuBtn" type="button" aria-label="More options" aria-haspopup="true">⋯</button>
           <div class="menu" id="chatMenu" hidden>
+            <button type="button" id="copyLinkBtn" hidden>🔗 <span data-i18n="copyGroupLink">Copy group link</span></button>
             <button type="button" id="reportBtn">⚠️ <span data-i18n="report">Report</span></button>
             <button type="button" id="blockBtn">🚫 <span data-i18n="block">Block</span></button>
             <button type="button" id="leaveBtn">👋 <span data-i18n="leave">Leave chat</span></button>
@@ -203,6 +212,14 @@
         </div>
         <button class="btn btn-primary btn-next" id="nextBtn" type="button" data-i18n="next">Next →</button>
       </div>
+    </div>
+
+    <div class="group-bar" id="groupBar" hidden>
+      <span class="group-bar-text" id="groupBarText"></span>
+      <span class="group-bar-btns">
+        <button class="btn btn-ghost group-bar-btn" id="copyLinkBtn2" type="button" data-i18n="copyLink">Copy link</button>
+        <button class="btn btn-primary group-bar-btn" id="shareLinkBtn" type="button" data-i18n="shareLink">Share</button>
+      </span>
     </div>
 
     <div class="ice-banner" id="iceBanner" hidden>

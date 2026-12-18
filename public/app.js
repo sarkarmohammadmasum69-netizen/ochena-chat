@@ -65,6 +65,9 @@ const I18N = {
     reportSub: 'চ্যাটটা শেষ হয়ে যাবে এবং সাম্প্রতিক মেসেজগুলো পর্যালোচনার জন্য পাঠানো হবে। তারপর তোমাকে নতুন একজনকে খুঁজে দেওয়া হবে।',
     repSpam: 'স্প্যাম বা প্রতারণা', repAbuse: 'হয়রানি বা খারাপ ভাষা',
     repUnder: '১৮-এর নিচে মনে হচ্ছে / অনিরাপদ', repBot: 'বট বা AI মনে হচ্ছে',
+    createGroup: 'অ্যানোনিমাস গ্রুপ তৈরি করো',
+    groupNote: 'অথবা বন্ধুদের জন্য প্রাইভেট গ্রুপ লিংক বানাও — গ্রুপে কে কোন মেসেজ পাঠাল, কেউ দেখতে পাবে না।',
+    copyGroupLink: 'গ্রুপ লিংক কপি করো', copyLink: 'লিংক কপি', shareLink: 'শেয়ার করো',
     friendsTitle: 'তোমার বন্ধুরা',
     friendsSub: 'ভালো চ্যাটের পর দুজনেই রাজি হলে বন্ধু হওয়া যায়। তালিকাটা শুধু এই ব্রাউজারেই থাকে।',
   },
@@ -107,6 +110,9 @@ const I18N = {
     reportSub: 'The chat will end and recent messages will be sent for review. Then we will find you someone new.',
     repSpam: 'Spam or scam', repAbuse: 'Harassment or abusive language',
     repUnder: 'Seems under 18 / unsafe', repBot: 'Seems like a bot or AI',
+    createGroup: 'Create anonymous group',
+    groupNote: 'Or make a private group link for your friends — in the group, nobody can see who sent which message.',
+    copyGroupLink: 'Copy group link', copyLink: 'Copy link', shareLink: 'Share',
     friendsTitle: 'Your friends',
     friendsSub: 'After a good chat, you can become friends if you both agree. The list lives only in this browser.',
   },
@@ -130,6 +136,9 @@ const FAQ = [
   { q: ['বন্ধু হওয়া যায় কি?', 'Can we become friends?'],
     a: ['হ্যাঁ। দুজনেই অন্তত ১০টা করে মেসেজ পাঠালে বন্ধুর অনুরোধ পাঠানো যায়। দুজনেই রাজি হলে পরে আবার চ্যাট করা যায় — তালিকাটা শুধু তোমার ব্রাউজারেই থাকে।',
         'Yes. After you have both sent 10 messages you can send a friend request. If you both agree, you can chat again later — the list lives only in your browser.'] },
+  { q: ['অ্যানোনিমাস গ্রুপ কীভাবে কাজ করে?', 'How do anonymous groups work?'],
+    a: ['“অ্যানোনিমাস গ্রুপ তৈরি করো” চাপলেই একটা প্রাইভেট লিংক তৈরি হবে। লিংকটা যাদের পাঠাবে, তারা গ্রুপে ঢুকে মেসেজ করতে পারবে — কিন্তু কে কোন মেসেজ পাঠাল সেটা কেউ দেখতে পাবে না, সবার মেসেজ একই রকম দেখায়।',
+        'Tap “Create anonymous group” to get a private link. Anyone you share it with can join and message — but nobody can see who sent which message. Every message looks the same.'] },
   { q: ['এটা কি ফ্রি?', 'Is it free?'],
     a: ['হ্যাঁ, পুরোপুরি ফ্রি। কোনো বিজ্ঞাপন বা ট্র্যাকারও নেই।',
         'Yes, completely free. No ads and no trackers either.'] },
@@ -203,7 +212,11 @@ function beep(freq = 880) {
 let ws = null;
 let myPublicId = null;
 let onlineCount = null;
-let state = 'idle'; // idle | searching | chatting
+let state = 'idle'; // idle | searching | chatting | group
+let groupCode = null;      // current anonymous group code, when state === 'group'
+let groupCount = 0;
+let startMode = 'match';   // match | group-create | group-join
+let pendingGroupCode = null; // code from a /g/<code> link, before joining
 let partner = null; // {country, id, kind}
 let myCount = 0, partnerCount = 0, friendMin = 10;
 let friendAsked = false;
@@ -275,6 +288,47 @@ function handle(msg) {
       $('searchOverlay').hidden = true;
       break;
     case 'matched': onMatched(msg); break;
+    case 'group_joined': onGroupJoined(msg); break;
+    case 'group_msg':
+      addBubble('them', msg.text, msg.ts, msg.id);
+      $('typingLine').hidden = true;
+      beep(880);
+      if (document.hidden) document.title = '💬 ' + L('নতুন মেসেজ — অচেনা', 'New message — Ochena');
+      break;
+    case 'group_msg_ack': {
+      const wrap = pending.get(msg.clientId);
+      if (wrap) {
+        wrap.dataset.msgId = msg.id;
+        const ticks = wrap.querySelector('.ticks');
+        if (ticks) ticks.textContent = '✓✓';
+        pending.delete(msg.clientId);
+      }
+      break;
+    }
+    case 'group_presence':
+      groupCount = msg.count;
+      updateGroupHead();
+      sysLine(msg.event === 'joined'
+        ? L('কেউ একজন গ্রুপে যোগ দিলেন', 'Someone joined the group')
+        : L('কেউ একজন গ্রুপ ছেড়ে গেলেন', 'Someone left the group'));
+      break;
+    case 'group_typing':
+      if (msg.on) {
+        $('typingLine').hidden = false;
+        $('typingLine').textContent = L('কেউ একজন লিখছেন…', 'Someone is typing…');
+        clearTimeout(groupTypingTimer);
+        groupTypingTimer = setTimeout(() => { $('typingLine').hidden = true; }, 3000);
+      }
+      break;
+    case 'group_react': onReaction(msg.msgId, msg.emoji); break;
+    case 'group_left':
+    case 'group_reported':
+      if (msg.type === 'group_reported') toast(L('রিপোর্ট পাঠানো হয়েছে। গ্রুপ ছেড়ে দেওয়া হয়েছে।', 'Report sent. You left the group.'));
+      state = 'idle'; groupCode = null; groupCount = 0;
+      $('chatView').hidden = true;
+      $('groupBar').hidden = true;
+      history.pushState(null, '', '/');
+      break;
     case 'msg': onIncoming(msg); break;
     case 'msg_ack': onAck(msg); break;
     case 'counts':
@@ -349,6 +403,11 @@ function handle(msg) {
       else if (msg.code === 'friend_busy') toast(L('বন্ধু এখন অন্য চ্যাটে আছেন।', 'That friend is in another chat.'));
       else if (msg.code === 'invite_expired') toast(L('ডাকটা মেয়াদোত্তীর্ণ হয়ে গেছে।', 'That invite has expired.'));
       else if (msg.code === 'busy') toast(L('আগে চলতি চ্যাট/খোঁজ শেষ করো।', 'Finish your current chat/search first.'));
+      else if (msg.code === 'group_full') {
+        state = 'idle';
+        showStartError(L('এই গ্রুপটা পূর্ণ হয়ে গেছে।', 'This group is full.'));
+        $('startOverlay').hidden = false;
+      } else if (msg.code === 'group_invalid') toast(L('গ্রুপ লিংকটা ঠিক নেই।', 'That group link is not valid.'));
       break;
     default: break;
   }
@@ -402,7 +461,7 @@ function toggleReactPicker(wrap) {
     b.addEventListener('click', (e) => {
       e.stopPropagation();
       const id = wrap.dataset.msgId;
-      if (id) wsSend({ type: 'react', msgId: id, emoji });
+      if (id) wsSend({ type: state === 'group' ? 'group_react' : 'react', msgId: id, emoji });
       showReaction(wrap, emoji);
       picker.remove();
     });
@@ -432,6 +491,10 @@ function onMatched(msg) {
   $('startOverlay').hidden = true;
   $('chatView').hidden = false;
   $('typingLine').hidden = true;
+  $('groupBar').hidden = true;
+  $('nextBtn').hidden = false;
+  $('blockBtn').hidden = false;
+  $('copyLinkBtn').hidden = true;
 
   const myCountry = $('countrySelect').value;
   const pc = COUNTRIES[msg.partnerCountry] || COUNTRIES.OTHER;
@@ -456,6 +519,72 @@ function onMatched(msg) {
   $('composer').focus();
   beep(1046);
 }
+
+let groupTypingTimer = null;
+function groupLink() { return location.origin + '/g/' + groupCode; }
+function updateGroupHead() {
+  $('partnerTitle').textContent = L('অ্যানোনিমাস গ্রুপ', 'Anonymous group');
+  $('partnerSub').textContent = L(
+    `এখানে ${groupCount} জন · কে কোন মেসেজ পাঠাল দেখা যায় না`,
+    `${groupCount} ${groupCount === 1 ? 'person' : 'people'} here · nobody can see who sent what`);
+}
+function onGroupJoined(msg) {
+  state = 'group';
+  groupCode = msg.code;
+  groupCount = msg.count;
+  partner = null;
+  chatLog.length = 0;
+  $('chatBody').innerHTML = '';
+  $('searchOverlay').hidden = true;
+  $('startOverlay').hidden = true;
+  $('chatView').hidden = false;
+  $('typingLine').hidden = true;
+  $('iceBanner').hidden = true;
+  $('nextBtn').hidden = true;
+  $('friendBtn').hidden = true;
+  $('blockBtn').hidden = true;
+  $('copyLinkBtn').hidden = false;
+  $('groupBar').hidden = false;
+  $('groupBarText').textContent = '🔗 ' + groupLink();
+  updateGroupHead();
+  history.pushState(null, '', '/g/' + groupCode);
+  sysLine(msg.created
+    ? L('গ্রুপ তৈরি হয়েছে! লিংকটা বন্ধুদের পাঠাও — কে কোন মেসেজ পাঠাল কেউ দেখতে পাবে না।',
+        'Group created! Share the link with your friends — nobody can see who sent which message.')
+    : L('গ্রুপে ঢুকেছ। এখানে কে কোন মেসেজ পাঠাল কেউ দেখতে পায় না।',
+        'You joined the group. Nobody here can see who sent which message.'));
+  updateSoundBtn();
+  $('composer').placeholder = L('কিছু লেখো…', 'Say something…');
+  $('composer').focus();
+  beep(1046);
+}
+async function copyGroupLink() {
+  if (!groupCode) return;
+  try {
+    await navigator.clipboard.writeText(groupLink());
+    toast(L('গ্রুপ লিংক কপি হয়েছে!', 'Group link copied!'));
+  } catch {
+    prompt(L('এই লিংকটা কপি করো:', 'Copy this link:'), groupLink());
+  }
+}
+async function shareGroupLink() {
+  if (!groupCode) return;
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: 'Ochena — anonymous group',
+        text: L('আমার অ্যানোনিমাস গ্রুপে যোগ দাও — কে কোন মেসেজ পাঠাল কেউ দেখতে পাবে না!',
+                'Join my anonymous group — nobody can see who sent which message!'),
+        url: groupLink(),
+      });
+      return;
+    } catch { /* user cancelled; fall through to copy */ }
+  }
+  copyGroupLink();
+}
+$('copyLinkBtn').addEventListener('click', () => { $('chatMenu').hidden = true; copyGroupLink(); });
+$('copyLinkBtn2').addEventListener('click', copyGroupLink);
+$('shareLinkBtn').addEventListener('click', shareGroupLink);
 
 function onIncoming(msg) {
   addBubble('them', msg.text, msg.ts, msg.id);
@@ -526,12 +655,17 @@ function onPartnerLeft(reason) {
 function sendMessage() {
   const box = $('composer');
   const text = box.value.trim();
-  if (!text || state !== 'chatting') return;
+  if (!text || (state !== 'chatting' && state !== 'group')) return;
   const clientId = 'c' + Date.now() + Math.random().toString(16).slice(2, 8);
   const wrap = addBubble('me', text, Date.now(), null);
   pending.set(clientId, wrap);
-  wsSend({ type: 'msg', text, clientId });
-  wsSend({ type: 'typing', on: false });
+  if (state === 'group') {
+    wsSend({ type: 'group_msg', text, clientId });
+    wsSend({ type: 'group_typing', on: false });
+  } else {
+    wsSend({ type: 'msg', text, clientId });
+    wsSend({ type: 'typing', on: false });
+  }
   box.value = '';
   box.style.height = 'auto';
   box.focus();
@@ -541,10 +675,11 @@ let typingTimer = null;
 $('composer').addEventListener('input', (e) => {
   e.target.style.height = 'auto';
   e.target.style.height = Math.min(e.target.scrollHeight, 130) + 'px';
-  if (state === 'chatting') {
-    wsSend({ type: 'typing', on: true });
+  if (state === 'chatting' || state === 'group') {
+    const type = state === 'group' ? 'group_typing' : 'typing';
+    wsSend({ type, on: true });
     clearTimeout(typingTimer);
-    typingTimer = setTimeout(() => wsSend({ type: 'typing', on: false }), 1600);
+    typingTimer = setTimeout(() => wsSend({ type, on: false }), 1600);
   }
 });
 $('composer').addEventListener('keydown', (e) => {
@@ -581,6 +716,7 @@ $('nextBtn').addEventListener('click', () => {
 });
 $('leaveBtn').addEventListener('click', () => {
   $('chatMenu').hidden = true;
+  if (state === 'group') { wsSend({ type: 'group_leave' }); return; }
   wsSend({ type: 'leave' });
   state = 'idle'; partner = null;
   $('chatView').hidden = true;
@@ -596,6 +732,7 @@ $('reportBtn').addEventListener('click', () => {
 document.querySelectorAll('.report-opt').forEach((btn) => {
   btn.addEventListener('click', () => {
     $('reportOverlay').hidden = true;
+    if (state === 'group') { wsSend({ type: 'group_report', reason: btn.dataset.reason }); return; }
     wsSend({ type: 'report', reason: btn.dataset.reason });
     state = 'searching';
     $('chatView').hidden = true;
@@ -759,13 +896,34 @@ function showStartError(text) {
   el.textContent = text;
   el.hidden = !text;
 }
-function openStart() {
+function openStart(mode = 'match') {
+  startMode = mode;
   showStartError('');
+  const isGroup = mode !== 'match';
+  $('matchFields').hidden = isGroup;
+  $('groupIntro').hidden = !isGroup;
+  if (mode === 'group-create') {
+    $('startTitle').textContent = L('অ্যানোনিমাস গ্রুপ তৈরি করো', 'Create anonymous group');
+    $('groupIntro').textContent = L(
+      'একটা প্রাইভেট লিংক তৈরি হবে। লিংকটা যাদের পাঠাবে তারা গ্রুপে মেসেজ করতে পারবে — কিন্তু কে কোন মেসেজ পাঠাল, কেউ দেখতে পাবে না।',
+      'You will get a private link. Anyone you share it with can message in the group — but nobody can see who sent which message.');
+    $('joinBtn').textContent = L('গ্রুপ তৈরি করো', 'Create group');
+  } else if (mode === 'group-join') {
+    $('startTitle').textContent = L('অ্যানোনিমাস গ্রুপে যোগ দাও', 'Join anonymous group');
+    $('groupIntro').textContent = L(
+      'তোমাকে একটা অ্যানোনিমাস গ্রুপে ডাকা হয়েছে। গ্রুপে কে কোন মেসেজ পাঠাল, কেউ দেখতে পায় না — তোমার মেসেজও না।',
+      'You were invited to an anonymous group. Nobody in the group can see who sent which message — including yours.');
+    $('joinBtn').textContent = L('গ্রুপে যোগ দাও', 'Join group');
+  } else {
+    $('startTitle').textContent = t('beforeStart');
+    $('joinBtn').textContent = t('findStranger');
+  }
   $('startOverlay').hidden = false;
   maybeRenderTurnstile();
 }
-$('startBtn').addEventListener('click', openStart);
-$('startBtn2').addEventListener('click', openStart);
+$('startBtn').addEventListener('click', () => openStart('match'));
+$('startBtn2').addEventListener('click', () => openStart('match'));
+$('groupBtn').addEventListener('click', () => openStart('group-create'));
 $('ageCheck').addEventListener('change', (e) => { $('joinBtn').disabled = !e.target.checked; });
 document.querySelectorAll('.choice').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -795,7 +953,15 @@ $('joinBtn').addEventListener('click', () => {
   if (!ws || ws.readyState !== 1) {
     return showStartError(L('সংযোগ হয়নি। একটু পরে আবার চেষ্টা করো।', 'Not connected yet. Try again in a moment.'));
   }
-  joinQueue();
+  if (startMode === 'group-create') {
+    wsSend({ type: 'group_create', turnstileToken });
+    $('startOverlay').hidden = true;
+  } else if (startMode === 'group-join') {
+    wsSend({ type: 'group_join', code: pendingGroupCode, turnstileToken });
+    $('startOverlay').hidden = true;
+  } else {
+    joinQueue();
+  }
 });
 $('cancelSearchBtn').addEventListener('click', () => {
   wsSend({ type: 'cancel_search' });
@@ -930,7 +1096,10 @@ function restartMock() {
 }
 
 // ---------- boot ----------
+const groupPathMatch = location.pathname.match(/^\/g\/([A-Za-z0-9]{8,16})\/?$/);
+if (groupPathMatch) pendingGroupCode = groupPathMatch[1];
 applyLang();
+if (pendingGroupCode) openStart('group-join');
 restartMock();
 updateSoundBtn();
 connect();
