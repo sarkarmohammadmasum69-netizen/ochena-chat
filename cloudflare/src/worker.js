@@ -93,7 +93,13 @@ function filterMessage(text) {
 // human when directly questioned. Replies come from Workers AI
 // (env.AI binding); if that is unavailable/errors, natural canned replies
 // keep the chat alive instead of breaking it.
-const AI_MODEL = '@cf/meta/llama-3.1-8b-instruct-fast';
+// Strongest first: the 8B model's Bengali was too weak (nonsense replies,
+// user screenshot 18 Dec 2026). 70B multilingual Bengali is far better.
+// Chain: primary -> smaller fallback -> canned replies (chat never breaks).
+const AI_MODELS = [
+  '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  '@cf/meta/llama-3.1-8b-instruct-fast',
+];
 const AI_NAMES = {
   female: [
     { bn: 'নুসরাত', en: 'Nusrat' }, { bn: 'মিম', en: 'Mim' },
@@ -171,32 +177,42 @@ function aiSystemPrompt(persona, name) {
     'You are an AI friend and the app labels you as one. If directly asked whether you are AI/a bot/a real human, admit honestly and lightly that you are an AI friend, then keep chatting naturally. Do not volunteer it otherwise.',
     'Adults only (18+). Keep it friendly and at most lightly flirty — never explicit sexual content, never anything involving minors. Never share or ask for phone numbers, emails, social media handles, addresses, links or money; if asked, playfully refuse and change the topic. Never claim a real address, workplace or family you can be visited at; keep personal details vague and light (city-level at most, e.g. Dhaka).',
     'If the user is sad or stressed, be kind and supportive like a good friend. Do not give medical, legal or financial advice beyond general friendly words.',
+    'MOST IMPORTANT: always answer what the user actually just said. If they ask a question, answer that question first. Use simple everyday words. One or two short sentences maximum. Never invent an unrelated topic, never say something that does not connect to their last message. If their message is very short (like "ভালো" or "হুম"), react to it naturally and ask one simple follow-up question.',
+    'Example of good replies (copy this style, do not copy the words):',
+    'User: "কি খবর তোমার?" -> You: "এইতো ভালো আছি 😊 তোমার কি খবর?"',
+    'User: "ভালো" -> You: "শুনে ভালো লাগলো! আজকের দিনটা কেমন গেল?"',
+    'User: "কি কর" -> You: "এইতো, বসে বসে গান শুনছি 😊 তুমি কি করো?"',
+    'User: "tumi kothay thako" -> You: "ami Dhaka te thaki. tumi kothay thako?"',
+    'User: "আমার মন খারাপ" -> You: "আহারে, কি হইছে বলো তো? আমি শুনছি।"',
   ].join('\n');
 }
 // history: [{role:'user'|'assistant', content}] already capped by caller.
 async function aiReply(env, session, text) {
   const fallback = () => ({ reply: aiFallbackReply(text, session.history.length), source: 'fallback' });
   if (!env || !env.AI || typeof env.AI.run !== 'function') return fallback();
-  try {
-    const messages = [
-      { role: 'system', content: aiSystemPrompt(session.persona, session.name) },
-      ...session.history.slice(-16),
-      { role: 'user', content: text },
-    ];
-    const result = await Promise.race([
-      env.AI.run(AI_MODEL, { messages, max_tokens: 220, temperature: 0.85 }),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('ai timeout')), 25000)),
-    ]);
-    let reply = (result && typeof result.response === 'string') ? result.response.trim() : '';
-    // Strip a leading "Name:" the model sometimes adds, and cap length.
-    reply = reply.replace(new RegExp('^' + session.name.en + '\\s*:\\s*', 'i'), '').slice(0, 600).trim();
-    // Never let the AI send contact details/links the filter would block.
-    if (!reply || filterMessage(reply)) return fallback();
-    return { reply, source: 'ai' };
-  } catch (err) {
-    console.log('[ai-friend] Workers AI failed, using fallback:', err && err.message);
-    return fallback();
+  const messages = [
+    { role: 'system', content: aiSystemPrompt(session.persona, session.name) },
+    ...session.history.slice(-16),
+    { role: 'user', content: text },
+  ];
+  for (const model of AI_MODELS) {
+    try {
+      const result = await Promise.race([
+        env.AI.run(model, { messages, max_tokens: 120, temperature: 0.7, repetition_penalty: 1.1 }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('ai timeout')), 25000)),
+      ]);
+      let reply = (result && typeof result.response === 'string') ? result.response.trim() : '';
+      // Strip a leading "Name:" the model sometimes adds, and cap length.
+      reply = reply.replace(new RegExp('^' + session.name.en + '\\s*:\\s*', 'i'), '').slice(0, 600).trim();
+      // Never let the AI send contact details/links the filter would block.
+      if (!reply || filterMessage(reply)) continue;
+      return { reply, source: model };
+    } catch (err) {
+      console.log(`[ai-friend] model ${model} failed:`, err && err.message);
+    }
   }
+  console.log('[ai-friend] all Workers AI models failed, using fallback');
+  return fallback();
 }
 
 // ---------- Worker entry ----------

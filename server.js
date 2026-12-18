@@ -155,7 +155,7 @@ function filterMessage(text) {
 // AI binding, so replies here are the natural canned fallback only; the
 // Cloudflare version (cloudflare/src/worker.js) uses real Workers AI with
 // the same fallback. aiSystemPrompt is kept for parity/documentation.
-const AI_MODEL = '@cf/meta/llama-3.1-8b-instruct-fast';
+const AI_MODELS = ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/meta/llama-3.1-8b-instruct-fast']; // Cloudflare only; Node uses canned replies
 const AI_NAMES = {
   female: [
     { bn: 'নুসরাত', en: 'Nusrat' }, { bn: 'মিম', en: 'Mim' },
