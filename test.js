@@ -133,8 +133,16 @@ async function main() {
     const res = await fetch(`http://127.0.0.1:${PORT}/`);
     const html = await res.text();
     check('GET / returns 200', res.status === 200, 'status=' + res.status);
-    check('homepage is English-only with Ochena brand', html.includes('Ochena') && html.includes('Start chatting') && !html.includes('অচেনা'));
+    const bodyHtml = html.split('</head>')[1] || '';
+    check('homepage body is English-only with Ochena brand', html.includes('Ochena') && html.includes('Start chatting') && !bodyHtml.includes('অচেনা'));
+    check('homepage SEO meta present', html.includes('rel="canonical"') && html.includes('name="robots" content="index, follow"') && html.includes('property="og:title"') && html.includes('application/ld+json'));
     check('security header X-Frame-Options present', res.headers.get('x-frame-options') === 'DENY');
+    const robotsRes = await fetch(`http://127.0.0.1:${PORT}/robots.txt`);
+    const robotsTxt = await robotsRes.text();
+    check('/robots.txt allows all + sitemap line', robotsRes.status === 200 && robotsTxt.includes('Allow: /') && robotsTxt.includes('sitemap.xml'));
+    const sitemapRes = await fetch(`http://127.0.0.1:${PORT}/sitemap.xml`);
+    const sitemapXml = await sitemapRes.text();
+    check('/sitemap.xml lists homepage', sitemapRes.status === 200 && sitemapXml.includes('ochena-chat.randy8loyzpirodriguez.workers.dev/'));
 
     // --- two clients match and chat ---
     const a = new Client('A'); const b = new Client('B');

@@ -88,8 +88,16 @@ async function main() {
     const res = await fetch(`${BASE}/`);
     const html = await res.text();
     check('GET / returns 200', res.status === 200, 'status=' + res.status);
-    check('homepage is English-only with Ochena brand', html.includes('Ochena') && html.includes('Start chatting') && !html.includes('অচেনা'));
+    const bodyHtml = html.split('</head>')[1] || '';
+    check('homepage body is English-only with Ochena brand', html.includes('Ochena') && html.includes('Start chatting') && !bodyHtml.includes('অচেনা'));
+    check('homepage SEO meta present', html.includes('rel="canonical"') && html.includes('name="robots" content="index, follow"') && html.includes('property="og:title"') && html.includes('application/ld+json'));
     check('security header X-Frame-Options present', res.headers.get('x-frame-options') === 'DENY');
+    const robotsRes = await fetch(`${BASE}/robots.txt`);
+    const robotsTxt = await robotsRes.text();
+    check('/robots.txt allows all + sitemap line', robotsRes.status === 200 && robotsTxt.includes('Allow: /') && robotsTxt.includes('sitemap.xml'));
+    const sitemapRes = await fetch(`${BASE}/sitemap.xml`);
+    const sitemapXml = await sitemapRes.text();
+    check('/sitemap.xml lists homepage', sitemapRes.status === 200 && sitemapXml.includes('ochena-chat.randy8loyzpirodriguez.workers.dev/'));
     const health = await (await fetch(`${BASE}/health`)).json();
     check('/health returns ok with online+waiting', health.ok === true && typeof health.online === 'number' && typeof health.waiting === 'number', JSON.stringify(health));
     const cfg = await (await fetch(`${BASE}/config`)).json();
