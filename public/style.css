@@ -386,3 +386,4 @@ body:has(.overlay:not([hidden])),body:has(.chat-view:not([hidden])){overflow:hid
   .group-bar-btns{width:100%}
   .group-bar-btn{flex:1}
 }
+.conn-banner{margin:10px 16px 0;padding:8px 14px;border-radius:999px;background:#1b2c49;color:var(--muted);font-size:.9rem;text-align:center}

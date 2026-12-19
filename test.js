@@ -63,7 +63,7 @@ class Client {
 async function main() {
   const server = spawn('node', ['server.js'], {
     cwd: __dirname,
-    env: { ...process.env, PORT: String(PORT), GEMINI_API_KEY: '' },
+    env: { ...process.env, PORT: String(PORT), GEMINI_API_KEY: '', GROUP_GRACE_MS: '2500' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let serverLog = '';
@@ -340,6 +340,85 @@ async function main() {
     [q, r].forEach((x) => x.close());
     await sleep(300);
 
+
+    // --- group history / resume / reconnect (screen-off fix) ---
+    {
+      const appJs2 = await (await fetch(`http://127.0.0.1:${PORT}/app.js`)).text();
+      check('client auto-reconnects on visibility/online + queues offline msgs',
+        appJs2.includes("addEventListener('visibilitychange'") &&
+        appJs2.includes("window.addEventListener('online', reconnectNow)") &&
+        appJs2.includes('outbox.push(obj)') &&
+        appJs2.includes('Reconnecting…') &&
+        appJs2.includes('ochena_group_'));
+
+      const g1 = new Client('G1'); const g2 = new Client('G2');
+      await g1.connect(); await g2.connect();
+      await g1.identify(); await g2.identify();
+      g1.send({ type: 'group_create' });
+      const gc = await g1.waitFor('group_joined');
+      check('group_joined issues resume token + history array',
+        typeof gc.resumeToken === 'string' && gc.resumeToken.length >= 32 && Array.isArray(gc.history));
+      g1.send({ type: 'group_msg', text: 'history message one', clientId: 'g1m1' });
+      const gAck = await g1.waitFor('group_msg_ack');
+      // late joiner sees history, sender-free
+      g2.send({ type: 'group_join', code: gc.code });
+      const g2j = await g2.waitFor('group_joined');
+      const hist = (g2j.history || []).find((m) => m.text === 'history message one');
+      check('late joiner receives group history', !!hist && hist.id === gAck.id);
+      check('history entries carry NO sender identity',
+        !!hist && Object.keys(hist).sort().join(',') === 'id,text,ts' &&
+        !JSON.stringify(g2j.history).includes(g1.publicId));
+      await g1.waitFor('group_presence');
+      // dedupe: resending same clientId acks same id, no second broadcast
+      g1.send({ type: 'group_msg', text: 'history message one', clientId: 'g1m1' });
+      const dupAck = await g1.waitFor('group_msg_ack');
+      await sleep(300);
+      check('queued resend deduped by clientId (no duplicate broadcast)',
+        dupAck.id === gAck.id && !g2.inbox.some((m) => m.type === 'group_msg'));
+      // screen-off: socket dies, resume with token on a fresh socket
+      const g1Token = gc.resumeToken;
+      g1.close();
+      await g2.waitFor('group_presence'); // disconnect notice
+      const g1b = new Client('G1B');
+      await g1b.connect(); await g1b.identify();
+      g1b.send({ type: 'group_resume', code: gc.code, token: g1Token });
+      const resumed = await g1b.waitFor('group_joined');
+      check('resume token rejoins group with history (no human check)',
+        resumed.resumed === true && resumed.count === 2 &&
+        (resumed.history || []).some((m) => m.text === 'history message one'));
+      await g2.waitFor('group_presence');
+      // bad token rejected
+      const gBad = new Client('GBAD');
+      await gBad.connect(); await gBad.identify();
+      gBad.send({ type: 'group_resume', code: gc.code, token: 'x'.repeat(64) });
+      const badResume = await gBad.waitFor('error');
+      check('bad resume token rejected', badResume.code === 'group_resume_failed');
+      gBad.close();
+      // grace period: everyone leaves, group+history survive briefly,
+      // then expire (test servers run with GROUP_GRACE_MS=2500)
+      g1b.close(); g2.close();
+      await sleep(400);
+      const g3 = new Client('G3');
+      await g3.connect(); await g3.identify();
+      g3.send({ type: 'group_resume', code: gc.code, token: g1Token });
+      const graceResume = await g3.waitFor('group_joined');
+      check('empty group survives grace period with history',
+        (graceResume.history || []).some((m) => m.text === 'history message one'));
+      g3.close();
+      await sleep(3200);
+      const g4 = new Client('G4');
+      await g4.connect(); await g4.identify();
+      g4.send({ type: 'group_resume', code: gc.code, token: g1Token });
+      const expired = await g4.waitFor('error');
+      check('group + history deleted after grace expiry', expired.code === 'group_resume_failed');
+      g4.send({ type: 'group_join', code: gc.code });
+      const freshJoin = await g4.waitFor('group_joined');
+      check('rejoin after expiry starts with empty history',
+        Array.isArray(freshJoin.history) && freshJoin.history.length === 0);
+      g4.close();
+      await sleep(300);
+    }
+
     const aiHomeHtml = await (await fetch(`http://127.0.0.1:${PORT}/`)).text();
     check('homepage has AI friend entry', aiHomeHtml.includes('id="aiBtn"') && homeHtml.includes('Chat with AI friend'));
     // ---- AI friend ----
@@ -379,7 +458,23 @@ async function main() {
     const maleStarted = await aiMale.waitFor('ai_started');
     check('AI male friend starts with a male name',
       maleStarted.persona === 'male' && MALE_NAMES.includes(maleStarted.name), 'name=' + maleStarted.name);
-    aiMale.close(); aiClient.close();
+    check('AI started issues resume token', typeof aiStarted.resumeToken === 'string' && aiStarted.resumeToken.length >= 32);
+    aiClient.close();
+    const aiResumeClient = new Client('AIR');
+    await aiResumeClient.connect(); await aiResumeClient.identify();
+    aiResumeClient.send({ type: 'ai_resume', persona: 'female', name: aiNext.name, token: 'y'.repeat(64), history: [] });
+    const aiBadResume = await aiResumeClient.waitFor('error');
+    check('AI resume with bad token rejected', aiBadResume.code === 'ai_resume_failed');
+    aiResumeClient.send({ type: 'ai_resume', persona: 'female', name: aiNext.name, token: aiNext.resumeToken,
+      history: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }] });
+    const aiResumed = await aiResumeClient.waitFor('ai_started');
+    check('AI resume restores same name session', aiResumed.resumed === true && aiResumed.name === aiNext.name);
+    aiResumeClient.send({ type: 'ai_msg', text: 'abar ashlam, kemon acho?', clientId: 'air1' });
+    await aiResumeClient.waitFor('ai_msg_ack');
+    const aiResumeReply = await aiResumeClient.waitFor('ai_reply', 30000);
+    check('AI replies after resume', typeof aiResumeReply.text === 'string' && aiResumeReply.text.length > 0);
+    aiResumeClient.close();
+    aiMale.close();
   } catch (err) {
     check('test run completed without exception', false, err.message);
     console.log('--- server log ---\n' + serverLog);

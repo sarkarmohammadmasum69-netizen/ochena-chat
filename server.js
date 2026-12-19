@@ -2,9 +2,12 @@
 /*
  * অচেনা · Ochena — anonymous random-stranger text chat.
  * Privacy by design: no accounts, no chat history on disk or in a database.
- * Rooms live in memory only and are deleted when the chat ends.
- * The only things kept: reported chats (in memory, for moderation review)
- * and hashed-IP counters for rate limiting. Raw IPs are never stored.
+ * One-to-one rooms live in memory only and are deleted when the chat ends.
+ * Anonymous groups keep their last 100 messages (id/text/time only, never
+ * a sender) in memory so members can rejoin after a screen-off/disconnect;
+ * a group + history are deleted after 24h empty (grace period). Resume
+ * tokens are stored only as SHA-256 hashes. Reported chats (memory, for
+ * moderation) and hashed-IP counters are the only other things kept.
  */
 const http = require('http');
 const fs = require('fs');
@@ -19,6 +22,10 @@ const TURNSTILE_SECRET_KEY = process.env.TURNSTILE_SECRET_KEY || '';
 const MAX_MESSAGE_LENGTH = 1000;
 const FRIEND_MIN_MESSAGES = 10;
 const GROUP_MAX_MEMBERS = 50;
+const GROUP_HISTORY_MAX = 100;
+const GROUP_GRACE_MS = Number(process.env.GROUP_GRACE_MS) || 24 * 60 * 60 * 1000;
+const RESUME_TOKEN_MS = Number(process.env.RESUME_TOKEN_MS) || 24 * 60 * 60 * 1000;
+function makeResumeToken() { return crypto.randomBytes(32).toString('hex'); }
 const GROUP_CODE_RE = /^[A-Za-z0-9]{8,16}$/;
 // Unambiguous alphabet (no 0/O, 1/l/I) — 10 chars ≈ 58 bits, unguessable.
 const GROUP_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
@@ -98,7 +105,9 @@ const clients = new Map();      // ws -> client record
 const byPublicId = new Map();   // publicId -> client record (for friends/presence)
 const queue = [];               // clients waiting for a match
 const reports = [];             // reported chats, memory only, capped
-const groups = new Map();       // group code -> {code, members:Set, recent:[]}
+const groups = new Map();       // code -> {code,members,history,tokens,seen,emptySince}
+const humanTokens = new Map();  // tokenHash -> expiry (human-check resume)
+const aiTokens = new Map();     // tokenHash -> expiry (AI session resume)
 const ipCounters = new Map();   // hashed IP -> {count, resetAt}
 
 function hash(value) {
@@ -107,6 +116,38 @@ function hash(value) {
 function publicIdFor(deviceId) {
   return hash('ochena:' + deviceId).slice(0, 24);
 }
+function issueToken(map) {
+  const token = makeResumeToken();
+  map.set(hash(token), Date.now() + RESUME_TOKEN_MS);
+  if (map.size > 500) for (const h of [...map.keys()].slice(0, map.size - 500)) map.delete(h);
+  return token;
+}
+function checkToken(map, token) {
+  if (typeof token !== 'string' || token.length < 32 || token.length > 128) return false;
+  const h = hash(token);
+  const exp = map.get(h);
+  if (!exp || exp <= Date.now()) { if (exp) map.delete(h); return false; }
+  map.set(h, Date.now() + RESUME_TOKEN_MS); // sliding expiry
+  return true;
+}
+// Delete empty groups past the grace period + expired tokens.
+function sweepExpired(now = Date.now()) {
+  const deleted = [];
+  for (const g of [...groups.values()]) {
+    for (const [h, exp] of g.tokens) if (exp <= now) g.tokens.delete(h);
+    if (g.members.size === 0 && g.emptySince && now - g.emptySince >= GROUP_GRACE_MS) {
+      g.history.length = 0;
+      groups.delete(g.code);
+      deleted.push(g.code);
+    }
+  }
+  for (const map of [humanTokens, aiTokens]) {
+    for (const [h, exp] of map) if (exp <= now) map.delete(h);
+  }
+  return deleted;
+}
+setInterval(() => sweepExpired(), 60000).unref();
+
 function send(client, obj) {
   if (client && client.ws.readyState === 1) client.ws.send(JSON.stringify(obj));
 }
@@ -407,27 +448,39 @@ function broadcastGroup(group, obj, except = null) {
   for (const m of group.members) if (m !== except) send(m, obj);
 }
 
-function joinGroup(client, code, created = false) {
+function joinGroup(client, code, created = false, resumeToken = null) {
+  sweepExpired();
   let group = groups.get(code);
-  if (!group) { group = { code, members: new Set(), recent: [] }; groups.set(code, group); }
+  if (!group) {
+    group = { code, members: new Set(), history: [], tokens: new Map(), seen: new Map(), emptySince: null };
+    groups.set(code, group);
+  }
   if (!group.members.has(client) && group.members.size >= GROUP_MAX_MEMBERS) {
     return send(client, { type: 'error', code: 'group_full' });
   }
   group.members.add(client);
+  group.emptySince = null;
   client.groupCode = code;
   removeFromQueue(client);
-  send(client, { type: 'group_joined', code, count: group.members.size, created });
+  const token = resumeToken || issueToken(group.tokens);
+  client.groupTokenHash = hash(token);
+  send(client, {
+    type: 'group_joined', code, count: group.members.size, created,
+    resumed: !!resumeToken, resumeToken: token,
+    history: group.history.map((m) => ({ id: m.id, text: m.text, ts: m.ts })),
+  });
   broadcastGroup(group, { type: 'group_presence', event: 'joined', count: group.members.size }, client);
 }
 
-function leaveGroup(client, { notifySelf = false } = {}) {
+function leaveGroup(client, { notifySelf = false, invalidateToken = false } = {}) {
   const group = groupOf(client);
   client.groupCode = null;
   if (!group) { if (notifySelf) send(client, { type: 'group_left' }); return; }
   group.members.delete(client);
+  if (invalidateToken && client.groupTokenHash) group.tokens.delete(client.groupTokenHash);
+  client.groupTokenHash = null;
   if (group.members.size === 0) {
-    group.recent.length = 0; // chat content deleted with the group
-    groups.delete(group.code);
+    group.emptySince = Date.now(); // grace period; sweep deletes later
   } else {
     broadcastGroup(group, { type: 'group_presence', event: 'left', count: group.members.size });
   }
@@ -440,6 +493,7 @@ async function ensureHuman(client, token, ip) {
   const ok = await verifyTurnstile(token, ip);
   if (!ok) { send(client, { type: 'error', code: 'bot_check_failed' }); return false; }
   client.humanVerified = true;
+  send(client, { type: 'human_token', token: issueToken(humanTokens) });
   return true;
 }
 
@@ -481,6 +535,7 @@ wss.on('connection', (ws, req) => {
     friends: new Set(),
     room: null,
     groupCode: null,
+    groupTokenHash: null,
     ai: null,
     aiTimes: [],
     queued: false,
@@ -505,6 +560,9 @@ wss.on('connection', (ws, req) => {
         }
         if (Array.isArray(msg.friends)) client.friends = new Set(msg.friends.filter((f) => typeof f === 'string').slice(0, 200));
         if (Array.isArray(msg.blocks)) client.blocks = new Set(msg.blocks.filter((f) => typeof f === 'string').slice(0, 500));
+        if (!client.humanVerified && msg.humanToken && checkToken(humanTokens, msg.humanToken)) {
+          client.humanVerified = true;
+        }
         const presence = {};
         for (const fid of client.friends) presence[fid] = byPublicId.has(fid);
         send(client, { type: 'identified', publicId: client.publicId, presence });
@@ -592,7 +650,7 @@ wss.on('connection', (ws, req) => {
           send(client, { type: 'left' });
           break;
         }
-        if (client.groupCode) { leaveGroup(client, { notifySelf: true }); break; }
+        if (client.groupCode) { leaveGroup(client, { notifySelf: true, invalidateToken: true }); break; }
         endRoom(client, { reason: 'left' });
         removeFromQueue(client);
         send(client, { type: 'left' });
@@ -714,6 +772,22 @@ wss.on('connection', (ws, req) => {
         break;
       }
 
+      case 'group_resume': {
+        if (client.room || client.groupCode || client.ai) return;
+        if (!client.publicId) return send(client, { type: 'error', code: 'identify_first' });
+        if (typeof msg.code !== 'string' || !GROUP_CODE_RE.test(msg.code)) {
+          return send(client, { type: 'error', code: 'group_resume_failed' });
+        }
+        sweepExpired();
+        const group = groups.get(msg.code);
+        if (!group || !checkToken(group.tokens, msg.token)) {
+          return send(client, { type: 'error', code: 'group_resume_failed' });
+        }
+        client.humanVerified = true;
+        joinGroup(client, msg.code, false, msg.token);
+        break;
+      }
+
       case 'group_msg': {
         const group = groupOf(client);
         if (!group) return;
@@ -729,11 +803,17 @@ wss.on('connection', (ws, req) => {
         if (blocked) {
           return send(client, { type: 'warning', code: blocked, clientId: msg.clientId });
         }
+        if (typeof msg.clientId === 'string' && group.seen.has(msg.clientId)) {
+          return send(client, { type: 'group_msg_ack', id: group.seen.get(msg.clientId), clientId: msg.clientId, ts: t });
+        }
         const id = crypto.randomUUID();
-        // Recent messages kept in memory only so a report can include
-        // them — with NO sender recorded, preserving anonymity.
-        group.recent.push({ text: text.slice(0, 200), ts: t });
-        if (group.recent.length > 30) group.recent.shift();
+        if (typeof msg.clientId === 'string') {
+          group.seen.set(msg.clientId, id);
+          if (group.seen.size > 200) group.seen.delete(group.seen.keys().next().value);
+        }
+        // History for rejoining members — id/text/time only, NO sender.
+        group.history.push({ id, text, ts: t });
+        if (group.history.length > GROUP_HISTORY_MAX) group.history.shift();
         // No sender id/name/marker in the broadcast — fully anonymous.
         broadcastGroup(group, { type: 'group_msg', id, text, ts: t }, client);
         send(client, { type: 'group_msg_ack', id, clientId: msg.clientId, ts: t });
@@ -763,17 +843,17 @@ wss.on('connection', (ws, req) => {
         reports.push({
           at: new Date().toISOString(), reason, group: group.code,
           reporter: client.publicId, reported: null, // sender is anonymous by design
-          recent: group.recent.slice(-30),
+          recent: group.history.slice(-30).map((m) => ({ text: m.text.slice(0, 200), ts: m.ts })),
         });
         if (reports.length > 200) reports.shift();
         console.log(`[group-report] ${reason} group=${group.code} reporter=${client.publicId}`);
-        leaveGroup(client);
+        leaveGroup(client, { invalidateToken: true });
         send(client, { type: 'group_reported' });
         break;
       }
 
       case 'group_leave': {
-        leaveGroup(client, { notifySelf: true });
+        leaveGroup(client, { notifySelf: true, invalidateToken: true });
         break;
       }
 
@@ -789,10 +869,30 @@ wss.on('connection', (ws, req) => {
         const name = pickAiName(persona, client.ai ? client.ai.name.bn : null);
         client.ai = { persona, name, history: [] };
         removeFromQueue(client);
-        send(client, { type: 'ai_started', persona, name: name.bn, nameEn: name.en });
+        send(client, { type: 'ai_started', persona, name: name.bn, nameEn: name.en, resumeToken: issueToken(aiTokens) });
         const greeting = AI_GREETINGS[Math.floor(Math.random() * AI_GREETINGS.length)](name);
         client.ai.history.push({ role: 'assistant', content: greeting });
         send(client, { type: 'ai_reply', id: crypto.randomUUID(), text: greeting, ts: Date.now() });
+        break;
+      }
+
+      case 'ai_resume': {
+        if (client.room || client.groupCode || client.ai) return;
+        if (!client.publicId) return send(client, { type: 'error', code: 'identify_first' });
+        const persona = msg.persona === 'male' ? 'male' : 'female';
+        const name = AI_NAMES[persona].find((n) => n.bn === msg.name);
+        if (!name || !checkToken(aiTokens, msg.token)) {
+          return send(client, { type: 'error', code: 'ai_resume_failed' });
+        }
+        client.humanVerified = true;
+        const history = Array.isArray(msg.history)
+          ? msg.history.filter((h) => h && (h.role === 'user' || h.role === 'assistant')
+              && typeof h.content === 'string')
+            .slice(-16).map((h) => ({ role: h.role, content: h.content.slice(0, 1000) }))
+          : [];
+        client.ai = { persona, name, history };
+        removeFromQueue(client);
+        send(client, { type: 'ai_started', persona, name: name.bn, nameEn: name.en, resumed: true, resumeToken: msg.token });
         break;
       }
 

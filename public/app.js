@@ -141,8 +141,8 @@ const FAQ = [
     a: ['হ্যাঁ। দুজনেই অন্তত ১০টা করে মেসেজ পাঠালে বন্ধুর অনুরোধ পাঠানো যায়। দুজনেই রাজি হলে পরে আবার চ্যাট করা যায় — তালিকাটা শুধু তোমার ব্রাউজারেই থাকে।',
         'Yes. After you have both sent 10 messages you can send a friend request. If you both agree, you can chat again later — the list lives only in your browser.'] },
   { q: ['অ্যানোনিমাস গ্রুপ কীভাবে কাজ করে?', 'How do anonymous groups work?'],
-    a: ['“অ্যানোনিমাস গ্রুপ তৈরি করো” চাপলেই একটা প্রাইভেট লিংক তৈরি হবে। লিংকটা যাদের পাঠাবে, তারা গ্রুপে ঢুকে মেসেজ করতে পারবে — কিন্তু কে কোন মেসেজ পাঠাল সেটা কেউ দেখতে পাবে না, সবার মেসেজ একই রকম দেখায়।',
-        'Tap “Create anonymous group” to get a private link. Anyone you share it with can join and message — but nobody can see who sent which message. Every message looks the same.'] },
+    a: ['“অ্যানোনিমাস গ্রুপ তৈরি করো” চাপলেই একটা প্রাইভেট লিংক তৈরি হবে। লিংকটা যাদের পাঠাবে, তারা গ্রুপে ঢুকে মেসেজ করতে পারবে — কিন্তু কে কোন মেসেজ পাঠাল সেটা কেউ দেখতে পাবে না, সবার মেসেজ একই রকম দেখায়। গ্রুপ থাকা পর্যন্ত (সবাই বেরিয়ে যাওয়ার পরও ২৪ ঘণ্টা) সাম্প্রতিক মেসেজগুলো থাকে, যাতে লিংকে ফিরে এসে দেখতে পারো; তারপর গ্রুপ আর মেসেজ মুছে যায়।',
+        'Tap “Create anonymous group” to get a private link. Anyone you share it with can join and message — but nobody can see who sent which message. Recent group messages are kept while the group exists (and for 24 hours after everyone leaves) so you can come back via the link and see them; then the group and its messages are deleted.'] },
   { q: ['AI বন্ধু কী?', 'What is the AI friend?'],
     a: ['“AI বন্ধুর সাথে চ্যাট” চাপলে বান্ধবী বা বন্ধু বেছে নিতে পারবে। AI একটা নাম নিয়ে সাধারণ মানুষের মতোই কথা বলবে — বাংলায়, Banglish-এ বা English-এ, তুমি যেভাবে লিখবে সেভাবেই। এটা AI, আসল মানুষ নয় — চ্যাটের উপরেই সেটা লেখা থাকবে।',
         'Tap “Chat with AI friend” and choose a female or male friend. The AI takes one name and chats like a normal person — in Bengali, Banglish or English, matching how you write. It is an AI, not a real human, and the chat header says so.'] },
@@ -178,15 +178,15 @@ const DOCS = {
   },
   privacy: {
     bn: `<h2>গোপনীয়তা নীতি</h2><p>আমরা যতটা সম্ভব কম তথ্য রাখি। কোনো অ্যাকাউন্ট নেই, বিজ্ঞাপন নেই, ট্র্যাকিং কুকি বা বাইরের অ্যানালিটিক্স নেই, আর আমরা তথ্য বিক্রি করি না।</p>
-      <h3>চ্যাট</h3><p>তোমার কথোপকথন শুধু তোমরা দুজনেই দেখো। সার্ভার মেসেজ পৌঁছে দেয় মাত্র; দুজনেই বেরিয়ে গেলে চ্যাট মুছে যায়। একমাত্র ব্যতিক্রম: রিপোর্ট করা চ্যাটের শেষ মেসেজগুলো পর্যালোচনার জন্য রাখা হয়।</p>
+      <h3>চ্যাট</h3><p>একজন অচেনা মানুষের সাথে কথোপকথন শুধু তোমরা দুজনেই দেখো; দুজনেই বেরিয়ে গেলে চ্যাট মুছে যায়। অ্যানোনিমাস গ্রুপে সাম্প্রতিক মেসেজগুলো (কে পাঠাল তা ছাড়াই) গ্রুপ থাকা পর্যন্ত এবং সবাই বেরিয়ে যাওয়ার পর ২৪ ঘণ্টা রাখা হয়, যাতে সদস্যরা ফিরে এসে দেখতে পারে; তারপর গ্রুপ ও মেসেজ মুছে যায়। রিপোর্ট করা চ্যাটের শেষ মেসেজগুলো পর্যালোচনার জন্য রাখা হয়।</p>
       <h3>তুমি কে</h3><p>নাম, ফোন বা ইমেইল কখনো চাওয়া হয় না। অন্য দেশের মানুষ শুধু তোমার দেশের নাম দেখে — শহর বা লোকেশন নয়।</p>
-      <h3>তোমার ব্রাউজারে যা থাকে</h3><p>বন্ধুর তালিকা, ব্লক তালিকা, ভাষা ও থিমের পছন্দ — সব শুধু তোমার নিজের ব্রাউজারেই সেভ থাকে, সার্ভারে নয়।</p>
+      <h3>তোমার ব্রাউজারে যা থাকে</h3><p>বন্ধুর তালিকা, ব্লক তালিকা, ভাষা ও থিমের পছন্দ, গ্রুপ/AI চ্যাটের সাম্প্রতিক মেসেজ আর পুনরায় যোগ দেওয়ার টোকেন — সব তোমার নিজের ব্রাউজারেই সেভ থাকে, যাতে স্ক্রিন বন্ধ হলেও চ্যাট ফিরে পাও।</p>
       <h3>AI বন্ধু</h3><p>AI বন্ধুর সাথে চ্যাটের মেসেজ উত্তর তৈরির জন্য Google Gemini বা Cloudflare Workers AI-তে পাঠানো হয়। আমরা সেই চ্যাট সংরক্ষণ করি না; কথোপকথন শুধু চলতি সেশনের মেমোরিতে থাকে।</p>
       <h3>নিরাপত্তার রেকর্ড</h3><p>স্প্যাম ও অপব্যবহার ঠেকাতে IP ঠিকানার হ্যাশ করা (স্ক্র্যাম্বল) রূপ দিয়ে সাময়িক কাউন্টার রাখা হয়। আসল IP সংরক্ষণ করা হয় না।</p>`,
     en: `<h2>Privacy Policy</h2><p>We keep as little as possible. No accounts, no ads, no tracking cookies or outside analytics, and we never sell data.</p>
-      <h3>Chats</h3><p>Only you and the other person see your conversation. The server just passes messages along; when you both leave, the chat is deleted. The only exception: a reported chat's recent messages are kept for review.</p>
+      <h3>Chats</h3><p>One-to-one conversations are seen only by the two of you and deleted when you both leave. In anonymous groups, recent messages (with no sender attached) are kept while the group exists and for 24 hours after everyone leaves, so members can return via the link and see them; then the group and its messages are deleted. A reported chat's recent messages are kept for review.</p>
       <h3>Who you are</h3><p>We never ask for a name, phone or email. Someone in another country sees only your country name — never your city or location.</p>
-      <h3>What stays in your browser</h3><p>Your friends list, block list, language and theme choices are saved only in your own browser, not on our server.</p>
+      <h3>What stays in your browser</h3><p>Your friends list, block list, language and theme choices, recent group/AI chat messages and rejoin tokens are saved in your own browser, so your chat comes back after the screen turns off.</p>
       <h3>AI friend</h3><p>Messages in an AI friend chat are sent to Google Gemini or Cloudflare Workers AI to generate replies. We do not store that chat; the conversation lives only in the current session's memory.</p>
       <h3>Safety records</h3><p>To stop spam and abuse we keep short-lived counters keyed by a hashed (scrambled) IP address. Raw IP addresses are not stored.</p>`,
   },
@@ -237,31 +237,121 @@ let pref = 'world';
 let turnstileSiteKey = null;
 let turnstileToken = null;
 let reconnectDelay = 1000;
+let humanToken = store.get('ochena_human_token', null);
+let sessionReady = false;   // identified (+ resume sent) on this socket
+let outbox = [];            // queued chat messages while socket is down
+let pingTimer = null;
+let reconnectTimer = null;
+let lastPongAt = 0;
+let socketDropped = false;  // a live session lost its socket (screen off…)
+const renderedIds = new Set();
 
+// Group/AI chat persistence in this browser: instant restore after
+// screen-off/refresh, merged with server history by message id.
+function groupStoreKey(code) { return 'ochena_group_' + code; }
+function loadGroupLocal(code) {
+  const v = store.get(groupStoreKey(code), null);
+  return v && Array.isArray(v.messages) ? v : { token: null, messages: [] };
+}
+function saveGroupLocal(code, data) {
+  data.messages = data.messages.slice(-100);
+  data.updatedAt = Date.now();
+  store.set(groupStoreKey(code), data);
+}
+function persistGroupMsg(id, who, text, ts) {
+  if (!groupCode || !id) return;
+  const data = loadGroupLocal(groupCode);
+  if (!data.messages.some((m) => m.id === id)) data.messages.push({ id, who, text, ts });
+  saveGroupLocal(groupCode, data);
+}
+function loadAiLocal() {
+  const v = store.get('ochena_ai', null);
+  return v && Array.isArray(v.messages) ? v : { token: null, persona: null, name: null, messages: [] };
+}
+function saveAiLocal(data) {
+  data.messages = data.messages.slice(-100);
+  store.set('ochena_ai', data);
+}
+function persistAiMsg(id, who, text, ts) {
+  if (!id) return;
+  const data = loadAiLocal();
+  if (!data.messages.some((m) => m.id === id)) data.messages.push({ id, who, text, ts });
+  saveAiLocal(data);
+}
+
+const QUEUEABLE = new Set(['msg', 'group_msg', 'ai_msg']);
 function wsSend(obj) {
-  if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+  if (ws && ws.readyState === 1 && (sessionReady || !QUEUEABLE.has(obj.type))) {
+    ws.send(JSON.stringify(obj));
+    return true;
+  }
+  if (QUEUEABLE.has(obj.type)) { outbox.push(obj); showConnBanner(true); return false; }
+  return false;
+}
+function flushOutbox() {
+  const queued = outbox;
+  outbox = [];
+  queued.forEach((obj) => wsSend(obj));
+}
+function showConnBanner(on) {
+  let el = $('connBanner');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'connBanner';
+    el.className = 'conn-banner';
+    el.textContent = L('আবার সংযোগ হচ্ছে…', 'Reconnecting…');
+    $('chatView').prepend(el);
+  }
+  el.hidden = !on || $('chatView').hidden;
 }
 
 function connect() {
+  clearTimeout(reconnectTimer);
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  ws = new WebSocket(`${proto}//${location.host}`);
-  ws.onopen = () => {
+  const sock = new WebSocket(`${proto}//${location.host}`);
+  ws = sock;
+  sessionReady = false;
+  sock.onopen = () => {
+    if (ws !== sock) return;
     reconnectDelay = 1000;
-    wsSend({ type: 'identify', deviceId, friends: friends.map((f) => f.id), blocks });
+    lastPongAt = Date.now();
+    sock.send(JSON.stringify({ type: 'identify', deviceId, friends: friends.map((f) => f.id), blocks, humanToken }));
   };
-  ws.onmessage = (ev) => {
+  sock.onmessage = (ev) => {
+    if (ws !== sock) return;
     let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+    if (msg.type === 'pong') { lastPongAt = Date.now(); return; }
     handle(msg);
   };
-  ws.onclose = () => {
-    if (state === 'chatting') { sysLine(L('সংযোগ ছিন্ন হয়েছে। আবার চেষ্টা হচ্ছে…', 'Connection lost. Reconnecting…')); }
+  sock.onclose = () => {
+    if (ws !== sock) return;
+    sessionReady = false;
+    if (state !== 'idle') { socketDropped = true; showConnBanner(true); }
     setOnline(null);
-    setTimeout(connect, reconnectDelay);
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(connect, reconnectDelay);
     reconnectDelay = Math.min(reconnectDelay * 2, 15000);
   };
-  ws.onerror = () => { try { ws.close(); } catch { /* noop */ } };
-  setInterval(() => wsSend({ type: 'ping' }), 30000);
+  sock.onerror = () => { try { sock.close(); } catch { /* noop */ } };
+  clearInterval(pingTimer);
+  pingTimer = setInterval(() => {
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'ping' }));
+  }, 25000);
 }
+// Phone screen-off kills sockets silently; when the page is visible /
+// back online again, reconnect immediately instead of waiting for a
+// refresh or the backoff timer.
+function reconnectNow() {
+  if (!ws || ws.readyState === 3) { reconnectDelay = 1000; connect(); return; }
+  if (ws.readyState === 1 && Date.now() - lastPongAt > 45000) {
+    try { ws.close(); } catch { /* noop */ }
+    reconnectDelay = 1000;
+    connect();
+  }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) reconnectNow(); });
+window.addEventListener('pageshow', reconnectNow);
+window.addEventListener('online', reconnectNow);
 
 function setOnline(n) {
   onlineCount = n;
@@ -280,11 +370,42 @@ function handle(msg) {
       setOnline(msg.online);
       if (msg.detectedCountry && COUNTRIES[msg.detectedCountry]) $('countrySelect').value = msg.detectedCountry;
       break;
-    case 'identified':
+    case 'human_token':
+      humanToken = msg.token;
+      store.set('ochena_human_token', humanToken);
+      break;
+    case 'identified': {
       myPublicId = msg.publicId;
       presence = msg.presence || {};
       renderFriends();
+      const wasDropped = socketDropped;
+      socketDropped = false;
+      // Resume whatever we were doing before the socket died, then flush
+      // messages queued while offline (server dedupes by clientId).
+      if (state === 'group' && groupCode) {
+        const local = loadGroupLocal(groupCode);
+        if (local.token) wsSend({ type: 'group_resume', code: groupCode, token: local.token });
+        else wsSend({ type: 'group_join', code: groupCode, turnstileToken });
+      } else if (state === 'ai' && aiName) {
+        const local = loadAiLocal();
+        wsSend({
+          type: 'ai_resume', persona: aiPersona, name: aiName, token: local.token,
+          history: local.messages.slice(-16).map((m) => ({
+            role: m.who === 'me' ? 'user' : 'assistant', content: m.text,
+          })),
+        });
+      } else if (state === 'searching' && wasDropped) {
+        joinQueue();
+      } else if (state === 'chatting' && wasDropped) {
+        // Partner was told we disconnected; the room cannot resume.
+        showConnBanner(false);
+        onPartnerLeft('disconnected');
+      }
+      sessionReady = true;
+      flushOutbox();
+      if (state === 'idle' || state === 'searching') showConnBanner(false);
       break;
+    }
     case 'online': setOnline(msg.count); break;
     case 'presence':
       presence[msg.id] = msg.online;
@@ -304,6 +425,7 @@ function handle(msg) {
     case 'group_joined': onGroupJoined(msg); break;
     case 'group_msg':
       addBubble('them', msg.text, msg.ts, msg.id);
+      persistGroupMsg(msg.id, 'them', msg.text, msg.ts);
       $('typingLine').hidden = true;
       beep(880);
       if (document.hidden) document.title = '💬 ' + L('নতুন মেসেজ — অচেনা', 'New message — Ochena');
@@ -312,9 +434,16 @@ function handle(msg) {
       const wrap = pending.get(msg.clientId);
       if (wrap) {
         wrap.dataset.msgId = msg.id;
+        renderedIds.add(msg.id);
         const ticks = wrap.querySelector('.ticks');
         if (ticks) ticks.textContent = '✓✓';
         pending.delete(msg.clientId);
+      }
+      if (groupCode) {
+        const data = loadGroupLocal(groupCode);
+        const m = data.messages.find((x) => x.id === msg.clientId);
+        if (m) { m.id = msg.id; m.ts = msg.ts; saveGroupLocal(groupCode, data); }
+        else persistGroupMsg(msg.id, 'me', wrap ? wrap.querySelector('.bubble').textContent : '', msg.ts);
       }
       break;
     }
@@ -337,7 +466,9 @@ function handle(msg) {
     case 'group_left':
     case 'group_reported':
       if (msg.type === 'group_reported') toast(L('রিপোর্ট পাঠানো হয়েছে। গ্রুপ ছেড়ে দেওয়া হয়েছে।', 'Report sent. You left the group.'));
+      if (groupCode) { try { localStorage.removeItem(groupStoreKey(groupCode)); } catch { /* noop */ } }
       state = 'idle'; groupCode = null; groupCount = 0;
+      showConnBanner(false);
       $('chatView').hidden = true;
       $('groupBar').hidden = true;
       history.pushState(null, '', '/');
@@ -347,6 +478,10 @@ function handle(msg) {
       const wrap = pending.get(msg.clientId);
       if (wrap) {
         wrap.dataset.msgId = msg.id;
+        renderedIds.add(msg.id);
+        const data = loadAiLocal();
+        const m = data.messages.find((x) => x.id === msg.clientId);
+        if (m) { m.id = msg.id; saveAiLocal(data); }
         const ticks = wrap.querySelector('.ticks');
         if (ticks) { ticks.textContent = '✓✓'; ticks.classList.add('seen'); }
         pending.delete(msg.clientId);
@@ -433,6 +568,21 @@ function handle(msg) {
         showStartError(L('এই গ্রুপটা পূর্ণ হয়ে গেছে।', 'This group is full.'));
         $('startOverlay').hidden = false;
       } else if (msg.code === 'group_invalid') toast(L('গ্রুপ লিংকটা ঠিক নেই।', 'That group link is not valid.'));
+      else if (msg.code === 'group_resume_failed') {
+        // Token expired / group gone: fall back to the normal join modal.
+        if (groupCode) { try { localStorage.removeItem(groupStoreKey(groupCode)); } catch { /* noop */ } }
+        pendingGroupCode = groupCode || pendingGroupCode;
+        state = 'idle'; groupCode = null;
+        showConnBanner(false);
+        $('chatView').hidden = true;
+        if (pendingGroupCode) openStart('group-join');
+      } else if (msg.code === 'ai_resume_failed') {
+        try { localStorage.removeItem('ochena_ai'); } catch { /* noop */ }
+        state = 'idle'; aiName = null;
+        showConnBanner(false);
+        $('chatView').hidden = true;
+        toast(L('AI বন্ধুর সেশন শেষ হয়ে গেছে। আবার শুরু করো।', 'That AI friend session ended. Please start again.'));
+      }
       break;
     default: break;
   }
@@ -456,6 +606,8 @@ function sysLine(text) {
   scrollChat();
 }
 function addBubble(who, text, ts, id) {
+  if (id && renderedIds.has(id)) return document.querySelector(`[data-msg-id="${CSS.escape(id)}"]`);
+  if (id) renderedIds.add(id);
   const wrap = document.createElement('div');
   wrap.className = 'bubble-wrap ' + who;
   if (id) wrap.dataset.msgId = id;
@@ -511,6 +663,7 @@ function onMatched(msg) {
   myCount = 0; partnerCount = 0; friendAsked = false;
   friendMin = msg.friendMin || 10;
   chatLog.length = 0;
+  renderedIds.clear();
   $('chatBody').innerHTML = '';
   $('searchOverlay').hidden = true;
   $('startOverlay').hidden = true;
@@ -554,13 +707,7 @@ function updateGroupHead() {
     `এখানে ${groupCount} জন · কে কোন মেসেজ পাঠাল দেখা যায় না`,
     `${groupCount} ${groupCount === 1 ? 'person' : 'people'} here · nobody can see who sent what`);
 }
-function onGroupJoined(msg) {
-  state = 'group';
-  groupCode = msg.code;
-  groupCount = msg.count;
-  partner = null;
-  chatLog.length = 0;
-  $('chatBody').innerHTML = '';
+function setupGroupChatUI() {
   $('searchOverlay').hidden = true;
   $('startOverlay').hidden = true;
   $('chatView').hidden = false;
@@ -574,14 +721,52 @@ function onGroupJoined(msg) {
   $('groupBar').hidden = false;
   $('groupBarText').textContent = '🔗 ' + groupLink();
   updateGroupHead();
-  history.pushState(null, '', '/g/' + groupCode);
-  sysLine(msg.created
-    ? L('গ্রুপ তৈরি হয়েছে! লিংকটা বন্ধুদের পাঠাও — কে কোন মেসেজ পাঠাল কেউ দেখতে পাবে না।',
-        'Group created! Share the link with your friends — nobody can see who sent which message.')
-    : L('গ্রুপে ঢুকেছ। এখানে কে কোন মেসেজ পাঠাল কেউ দেখতে পায় না।',
-        'You joined the group. Nobody here can see who sent which message.'));
   updateSoundBtn();
   $('composer').placeholder = L('কিছু লেখো…', 'Say something…');
+}
+// Merge server history with this browser's copy (own messages keep their
+// right-side bubbles) and render the whole conversation.
+function renderGroupHistory(serverHistory) {
+  const local = loadGroupLocal(groupCode);
+  const byId = new Map();
+  local.messages.forEach((m) => byId.set(m.id, m));
+  (serverHistory || []).forEach((m) => {
+    const mine = byId.get(m.id);
+    byId.set(m.id, { id: m.id, who: mine ? mine.who : 'them', text: m.text, ts: m.ts });
+  });
+  const merged = [...byId.values()].sort((a, b) => a.ts - b.ts).slice(-100);
+  saveGroupLocal(groupCode, { token: local.token, messages: merged });
+  $('chatBody').innerHTML = '';
+  chatLog.length = 0;
+  renderedIds.clear();
+  merged.forEach((m) => addBubble(m.who, m.text, m.ts, m.id));
+  return merged.length;
+}
+function onGroupJoined(msg) {
+  const rejoined = state === 'group' && groupCode === msg.code;
+  state = 'group';
+  groupCode = msg.code;
+  groupCount = msg.count;
+  partner = null;
+  if (msg.resumeToken) {
+    const data = loadGroupLocal(groupCode);
+    data.token = msg.resumeToken;
+    saveGroupLocal(groupCode, data);
+  }
+  setupGroupChatUI();
+  const restored = renderGroupHistory(msg.history);
+  history.pushState(null, '', '/g/' + groupCode);
+  showConnBanner(false);
+  if (msg.created) {
+    sysLine(L('গ্রুপ তৈরি হয়েছে! লিংকটা বন্ধুদের পাঠাও — কে কোন মেসেজ পাঠাল কেউ দেখতে পাবে না।',
+        'Group created! Share the link with your friends — nobody can see who sent which message.'));
+  } else if (rejoined || msg.resumed) {
+    sysLine(L('আবার সংযোগ হয়েছে — আগের মেসেজগুলো ফিরে এসেছে।', 'Reconnected — your messages are back.'));
+  } else {
+    sysLine(L('গ্রুপে ঢুকেছ। এখানে কে কোন মেসেজ পাঠাল কেউ দেখতে পায় না।',
+        'You joined the group. Nobody here can see who sent which message.'));
+    if (restored) sysLine(L('আগের মেসেজগুলো দেখানো হচ্ছে।', 'Showing recent messages.'));
+  }
   $('composer').focus();
   beep(1046);
 }
@@ -620,7 +805,19 @@ function onAiStarted(msg) {
   partner = null;
   aiReplyQueue = [];
   chatLog.length = 0;
+  renderedIds.clear();
   $('chatBody').innerHTML = '';
+  const aiLocal = loadAiLocal();
+  if (msg.resumed && aiLocal.name === msg.name) {
+    aiLocal.messages.forEach((m) => addBubble(m.who, m.text, m.ts, m.id));
+  } else {
+    aiLocal.messages = [];
+  }
+  aiLocal.token = msg.resumeToken || aiLocal.token;
+  aiLocal.persona = msg.persona;
+  aiLocal.name = msg.name;
+  saveAiLocal(aiLocal);
+  showConnBanner(false);
   $('searchOverlay').hidden = true;
   $('startOverlay').hidden = true;
   $('chatView').hidden = false;
@@ -635,7 +832,9 @@ function onAiStarted(msg) {
   $('partnerTitle').textContent = msg.name;
   $('partnerSub').textContent = L('AI বন্ধু · সাধারণ মানুষের মতো কথা বলে', 'AI friend · talks like a real person');
   history.pushState(null, '', '/');
-  sysLine(L(`তুমি ${msg.name}-এর সাথে চ্যাট করছো — একজন AI বন্ধু। “পরেরজন” চাপলে নতুন নামের আরেকজন AI বন্ধু আসবে।`,
+  sysLine(msg.resumed
+    ? L('আবার সংযোগ হয়েছে — আগের কথোপকথন ফিরে এসেছে।', 'Reconnected — your conversation is back.')
+    : L(`তুমি ${msg.name}-এর সাথে চ্যাট করছো — একজন AI বন্ধু। “পরেরজন” চাপলে নতুন নামের আরেকজন AI বন্ধু আসবে।`,
             `You are chatting with ${msg.name} — an AI friend. Tap “Next” for a new AI friend with a new name.`));
   updateSoundBtn();
   $('composer').placeholder = L('কিছু লেখো…', 'Say something…');
@@ -656,6 +855,7 @@ function onAiReply(msg) {
     if (!next || state !== 'ai') return;
     if (!aiReplyQueue.length) { $('typingLine').hidden = true; aiTypingSince = 0; }
     addBubble('them', next.text, next.ts, next.id);
+    persistAiMsg(next.id, 'them', next.text, next.ts);
     beep(880);
     if (document.hidden) document.title = '💬 ' + L('নতুন মেসেজ — অচেনা', 'New message — Ochena');
   }, delay);
@@ -693,7 +893,18 @@ function onWarning(msg) {
     pending.delete(msg.clientId);
     const i = chatLog.map((c) => c.who).lastIndexOf('me');
     if (i !== -1) chatLog.splice(i, 1);
+    if (state === 'group' && groupCode) {
+      const data = loadGroupLocal(groupCode);
+      data.messages = data.messages.filter((m) => m.id !== msg.clientId);
+      saveGroupLocal(groupCode, data);
+    }
+    if (state === 'ai') {
+      const data = loadAiLocal();
+      data.messages = data.messages.filter((m) => m.id !== msg.clientId);
+      saveAiLocal(data);
+    }
   }
+  outbox = outbox.filter((o) => o.clientId !== msg.clientId);
   const texts = {
     phone: L('ফোন নম্বর পাঠানো যাবে না। নিজের নিরাপত্তার জন্যই এই নিয়ম।', 'Phone numbers cannot be sent. This rule keeps you safe.'),
     email: L('ইমেইল ঠিকানা পাঠানো যাবে না।', 'Email addresses cannot be sent.'),
@@ -735,6 +946,8 @@ function sendMessage() {
   const clientId = 'c' + Date.now() + Math.random().toString(16).slice(2, 8);
   const wrap = addBubble('me', text, Date.now(), null);
   pending.set(clientId, wrap);
+  if (state === 'group') persistGroupMsg(clientId, 'me', text, Date.now());
+  if (state === 'ai') persistAiMsg(clientId, 'me', text, Date.now());
   if (state === 'ai') {
     wsSend({ type: 'ai_msg', text, clientId });
     if (!aiTypingSince) aiTypingSince = Date.now();
@@ -808,6 +1021,7 @@ $('leaveBtn').addEventListener('click', () => {
   if (state === 'group') { wsSend({ type: 'group_leave' }); return; }
   if (state === 'ai') {
     wsSend({ type: 'leave' });
+    try { localStorage.removeItem('ochena_ai'); } catch { /* noop */ }
     state = 'idle'; aiName = null; aiReplyQueue = []; aiTypingSince = 0;
     $('typingLine').hidden = true;
     $('chatView').hidden = true;
@@ -1216,7 +1430,15 @@ function restartMock() {
 const groupPathMatch = location.pathname.match(/^\/g\/([A-Za-z0-9]{8,16})\/?$/);
 if (groupPathMatch) pendingGroupCode = groupPathMatch[1];
 applyLang();
-if (pendingGroupCode) openStart('group-join');
+if (pendingGroupCode && loadGroupLocal(pendingGroupCode).token) {
+  // Returning member: restore instantly from this browser, resume in
+  // the background — no human-check modal again.
+  state = 'group';
+  groupCode = pendingGroupCode;
+  setupGroupChatUI();
+  renderGroupHistory([]);
+  showConnBanner(true);
+} else if (pendingGroupCode) openStart('group-join');
 restartMock();
 updateSoundBtn();
 connect();

@@ -11,15 +11,27 @@
  * from attachments after the object hibernates, so idle connections do not
  * burn Durable Object duration on the free plan.
  *
- * Privacy by design (unchanged): no accounts, no chat history stored.
- * Rooms live in memory/attachments only and are deleted when a chat ends.
- * Reported chats are kept in memory only (lost on hibernation/restart).
- * Only hashed IPs are kept, for rate limiting; raw IPs never reach users.
+ * Privacy by design: no accounts. One-to-one rooms live in
+ * memory/attachments only and are deleted when a chat ends. Anonymous
+ * groups keep their last 100 messages (id/text/time only, never a sender)
+ * in Durable Object storage so members can rejoin after a screen-off /
+ * disconnect and see the conversation; a group and its history are
+ * deleted after it has been empty for the grace period (24h default).
+ * Resume tokens are stored only as SHA-256 hashes. Reported chats are
+ * kept in memory only. Only hashed IPs are kept, for rate limiting.
  */
 
 const MAX_MESSAGE_LENGTH = 1000;
 const FRIEND_MIN_MESSAGES = 10;
 const GROUP_MAX_MEMBERS = 50;
+const GROUP_HISTORY_MAX = 100; // recent messages kept per group (no sender)
+const DEFAULT_GROUP_GRACE_MS = 24 * 60 * 60 * 1000; // empty group kept 24h
+const DEFAULT_RESUME_TOKEN_MS = 24 * 60 * 60 * 1000; // sliding resume tokens
+function makeResumeToken() {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 const GROUP_CODE_RE = /^[A-Za-z0-9]{8,16}$/;
 // Unambiguous alphabet (no 0/O, 1/l/I) — 10 chars ≈ 58 bits, unguessable.
 const GROUP_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
@@ -331,17 +343,127 @@ export class Lobby {
     this.env = env;
     this.clients = new Map(); // ws -> client record
     this.rooms = new Map(); // roomId -> room
-    this.groups = new Map(); // group code -> {code, members:Set, recent:[]}
+    this.groups = new Map(); // code -> {code,members,history,tokens,seen,emptySince}
     this.reports = []; // memory only, capped (lost on hibernation)
     this.ipCounters = new Map(); // hashed IP -> {count, resetAt} (memory only)
     this.onlineTimer = null;
     this.restored = false;
+    this.restorePromise = null;
+    // Hashed resume tokens: human-check tokens and AI-session tokens.
+    // tokenHash -> expiry ms. Persisted in DO storage.
+    this.humanTokens = new Map();
+    this.aiTokens = new Map();
   }
 
-  // Rebuild in-memory state from socket attachments after hibernation.
-  restore() {
+  graceMs() { return Number(this.env.GROUP_GRACE_MS) || DEFAULT_GROUP_GRACE_MS; }
+  tokenMs() { return Number(this.env.RESUME_TOKEN_MS) || DEFAULT_RESUME_TOKEN_MS; }
+
+  // ---- durable group/token storage (survives hibernation) ----
+  async loadStored() {
+    try {
+      const entries = await this.ctx.storage.list({ prefix: 'group:' });
+      for (const [key, v] of entries) {
+        if (!v || !v.code) continue;
+        this.groups.set(v.code, {
+          code: v.code, members: new Set(),
+          history: Array.isArray(v.history) ? v.history.slice(-GROUP_HISTORY_MAX) : [],
+          tokens: new Map(v.tokens || []),
+          seen: new Map(v.seen || []),
+          emptySince: v.emptySince || null,
+        });
+      }
+      const meta = await this.ctx.storage.get('tokens');
+      if (meta) {
+        this.humanTokens = new Map(meta.human || []);
+        this.aiTokens = new Map(meta.ai || []);
+      }
+    } catch (err) { console.log('[store] load failed:', err && err.message); }
+    this.sweepExpired();
+  }
+  async saveGroup(group) {
+    try {
+      await this.ctx.storage.put('group:' + group.code, {
+        code: group.code,
+        history: group.history.slice(-GROUP_HISTORY_MAX),
+        tokens: [...group.tokens.entries()],
+        seen: [...group.seen.entries()].slice(-200),
+        emptySince: group.emptySince,
+      });
+    } catch (err) { console.log('[store] save group failed:', err && err.message); }
+    this.scheduleAlarm();
+  }
+  async deleteStoredGroup(code) {
+    try { await this.ctx.storage.delete('group:' + code); } catch { /* noop */ }
+  }
+  async saveTokens() {
+    try {
+      await this.ctx.storage.put('tokens', {
+        human: [...this.humanTokens.entries()].slice(-500),
+        ai: [...this.aiTokens.entries()].slice(-500),
+      });
+    } catch (err) { console.log('[store] save tokens failed:', err && err.message); }
+  }
+  scheduleAlarm() {
+    // Wake up to delete groups whose empty-grace period has passed.
+    let earliest = null;
+    for (const g of this.groups.values()) {
+      if (g.members.size === 0 && g.emptySince) {
+        const at = g.emptySince + this.graceMs();
+        if (earliest === null || at < earliest) earliest = at;
+      }
+    }
+    if (earliest !== null && this.ctx.storage.setAlarm) {
+      this.ctx.storage.setAlarm(Math.max(earliest, Date.now() + 1000)).catch(() => {});
+    }
+  }
+  async alarm() { this.sweepExpired(); this.scheduleAlarm(); }
+  // Delete empty groups past grace + expired tokens. Returns deleted codes.
+  sweepExpired(now = Date.now()) {
+    const deleted = [];
+    for (const g of [...this.groups.values()]) {
+      for (const [h, exp] of g.tokens) if (exp <= now) g.tokens.delete(h);
+      if (g.members.size === 0 && g.emptySince && now - g.emptySince >= this.graceMs()) {
+        g.history.length = 0;
+        this.groups.delete(g.code);
+        deleted.push(g.code);
+        this.deleteStoredGroup(g.code);
+      }
+    }
+    let pruned = false;
+    for (const map of [this.humanTokens, this.aiTokens]) {
+      for (const [h, exp] of map) if (exp <= now) { map.delete(h); pruned = true; }
+    }
+    if (pruned) this.saveTokens();
+    return deleted;
+  }
+  async issueToken(map) {
+    const token = makeResumeToken();
+    map.set(await sha256Hex(token), Date.now() + this.tokenMs());
+    if (map.size > 500) { // cap: drop oldest
+      for (const h of [...map.keys()].slice(0, map.size - 500)) map.delete(h);
+    }
+    return token;
+  }
+  async checkToken(map, token, slide = true) {
+    if (typeof token !== 'string' || token.length < 32 || token.length > 128) return false;
+    const hash = await sha256Hex(token);
+    const exp = map.get(hash);
+    if (!exp || exp <= Date.now()) { if (exp) map.delete(hash); return false; }
+    if (slide) map.set(hash, Date.now() + this.tokenMs());
+    return true;
+  }
+
+  // Rebuild in-memory state from socket attachments after hibernation,
+  // plus stored groups/tokens. Async because DO storage is async; every
+  // entry point awaits ensureRestored() first.
+  async ensureRestored() {
     if (this.restored) return;
-    this.restored = true;
+    if (!this.restorePromise) {
+      this.restorePromise = (async () => { await this.loadStored(); this.restore(); this.restored = true; })();
+    }
+    await this.restorePromise;
+  }
+  restore() {
     for (const ws of this.ctx.getWebSockets()) {
       let att = null;
       try { att = ws.deserializeAttachment(); } catch { /* ignore */ }
@@ -368,6 +490,7 @@ export class Lobby {
         pendingInviteFrom: att.pendingInviteFrom || null,
         humanVerified: !!att.humanVerified,
         groupCode: att.groupCode || null,
+        groupTokenHash: att.groupTokenHash || null,
         ai: att.ai || null,
         aiTimes: att.aiTimes || [],
       };
@@ -397,13 +520,17 @@ export class Lobby {
       members.forEach((m) => { m.room = room; });
       this.rooms.set(roomId, room);
     }
-    // Rebuild anonymous groups from attachments. Recent messages are
-    // memory-only (for reports) and are not restored after hibernation.
+    // Re-attach live members to stored groups (history/tokens already
+    // loaded from DO storage by loadStored()).
     for (const client of this.clients.values()) {
       if (!client.groupCode) continue;
       let group = this.groups.get(client.groupCode);
-      if (!group) { group = { code: client.groupCode, members: new Set(), recent: [] }; this.groups.set(client.groupCode, group); }
+      if (!group) {
+        group = { code: client.groupCode, members: new Set(), history: [], tokens: new Map(), seen: new Map(), emptySince: null };
+        this.groups.set(client.groupCode, group);
+      }
       group.members.add(client);
+      group.emptySince = null;
     }
   }
 
@@ -434,6 +561,7 @@ export class Lobby {
       pendingInviteFrom: client.pendingInviteFrom || null,
       humanVerified: !!client.humanVerified,
       groupCode: client.groupCode || null,
+      groupTokenHash: client.groupTokenHash || null,
       // AI friend session: persona + consistent name + short history tail
       // (capped small for the attachment limit; full history is memory-only).
       ai: client.ai ? {
@@ -575,31 +703,55 @@ export class Lobby {
     for (const m of group.members) if (m !== except) this.send(m, obj);
   }
 
-  joinGroup(client, code, created = false) {
+  async joinGroup(client, code, created = false, resumeToken = null) {
+    this.sweepExpired();
     let group = this.groups.get(code);
-    if (!group) { group = { code, members: new Set(), recent: [] }; this.groups.set(code, group); }
+    if (!group) {
+      group = { code, members: new Set(), history: [], tokens: new Map(), seen: new Map(), emptySince: null };
+      this.groups.set(code, group);
+    }
     if (!group.members.has(client) && group.members.size >= GROUP_MAX_MEMBERS) {
       return this.send(client, { type: 'error', code: 'group_full' });
     }
     group.members.add(client);
+    group.emptySince = null;
     client.groupCode = code;
     client.queued = false;
     client.queuedAt = 0;
+    // Resume token lets this device rejoin after screen-off/disconnect
+    // without repeating the human check. Stored hashed; identity-free.
+    let token = resumeToken;
+    if (!token) token = await this.issueToken(group.tokens);
+    client.groupTokenHash = await sha256Hex(token);
     this.persist(client);
-    this.send(client, { type: 'group_joined', code, count: group.members.size, created });
+    this.saveGroup(group);
+    this.send(client, {
+      type: 'group_joined', code, count: group.members.size, created,
+      resumed: !!resumeToken, resumeToken: token,
+      // Sender-free history so a rejoining member sees the conversation.
+      history: group.history.map((m) => ({ id: m.id, text: m.text, ts: m.ts })),
+    });
     this.broadcastGroup(group, { type: 'group_presence', event: 'joined', count: group.members.size }, client);
   }
 
-  leaveGroup(client, { notifySelf = false } = {}) {
+  leaveGroup(client, { notifySelf = false, invalidateToken = false } = {}) {
     const group = this.groupOf(client);
     client.groupCode = null;
     if (!group) { if (notifySelf) this.send(client, { type: 'group_left' }); return; }
     group.members.delete(client);
+    // Explicit leave/report kills this device's resume token; a plain
+    // disconnect (screen off) keeps it so the client can auto-resume.
+    if (invalidateToken && client.groupTokenHash) group.tokens.delete(client.groupTokenHash);
+    client.groupTokenHash = null;
     this.persist(client);
     if (group.members.size === 0) {
-      group.recent.length = 0; // chat content deleted with the group
-      this.groups.delete(group.code);
+      // Keep group + history for the grace period so members can return
+      // via the link; sweepExpired()/alarm deletes it afterwards.
+      group.emptySince = Date.now();
+      this.saveGroup(group);
+      this.scheduleAlarm();
     } else {
+      this.saveGroup(group);
       this.broadcastGroup(group, { type: 'group_presence', event: 'left', count: group.members.size });
     }
     if (notifySelf) this.send(client, { type: 'group_left' });
@@ -613,6 +765,11 @@ export class Lobby {
     if (!ok) { this.send(client, { type: 'error', code: 'bot_check_failed' }); return false; }
     client.humanVerified = true;
     this.persist(client);
+    // Issue a resume token so a reconnect (screen off) does not need a
+    // fresh human check. Hashed at rest, sliding 24h expiry.
+    const resumeToken = await this.issueToken(this.humanTokens);
+    this.saveTokens();
+    this.send(client, { type: 'human_token', token: resumeToken });
     return true;
   }
 
@@ -631,7 +788,7 @@ export class Lobby {
 
   // ---------- HTTP / WebSocket entry ----------
   async fetch(request) {
-    this.restore();
+    await this.ensureRestored();
     const url = new URL(request.url);
     if (url.pathname === '/health') {
       return Response.json({ ok: true, online: this.onlineCount(), waiting: this.queue().length });
@@ -679,6 +836,7 @@ export class Lobby {
       recent: [],
       pendingInviteFrom: null,
       groupCode: null,
+      groupTokenHash: null,
       ai: null,
       aiTimes: [],
       rawIp, // memory only, for Turnstile; never persisted or sent to users
@@ -691,7 +849,7 @@ export class Lobby {
   }
 
   async webSocketMessage(ws, raw) {
-    this.restore();
+    await this.ensureRestored();
     const client = this.clients.get(ws);
     if (!client) return;
     let msg;
@@ -706,6 +864,11 @@ export class Lobby {
         }
         if (Array.isArray(msg.friends)) client.friends = new Set(msg.friends.filter((f) => typeof f === 'string').slice(0, 100));
         if (Array.isArray(msg.blocks)) client.blocks = new Set(msg.blocks.filter((f) => typeof f === 'string').slice(0, 200));
+        if (!client.humanVerified && msg.humanToken
+            && await this.checkToken(this.humanTokens, msg.humanToken)) {
+          client.humanVerified = true;
+          this.saveTokens();
+        }
         this.persist(client);
         const presence = {};
         for (const fid of client.friends) presence[fid] = !!this.byPublicId(fid);
@@ -798,7 +961,7 @@ export class Lobby {
           this.send(client, { type: 'left' });
           break;
         }
-        if (client.groupCode) { this.leaveGroup(client, { notifySelf: true }); break; }
+        if (client.groupCode) { this.leaveGroup(client, { notifySelf: true, invalidateToken: true }); break; }
         this.endRoom(client, { reason: 'left' });
         this.removeFromQueue(client);
         this.send(client, { type: 'left' });
@@ -913,7 +1076,7 @@ export class Lobby {
         if (!(await this.ensureHuman(client, msg.turnstileToken))) return;
         let code = makeGroupCode();
         while (this.groups.has(code)) code = makeGroupCode();
-        this.joinGroup(client, code, true);
+        await this.joinGroup(client, code, true);
         break;
       }
 
@@ -924,7 +1087,25 @@ export class Lobby {
           return this.send(client, { type: 'error', code: 'group_invalid' });
         }
         if (!(await this.ensureHuman(client, msg.turnstileToken))) return;
-        this.joinGroup(client, msg.code, false);
+        await this.joinGroup(client, msg.code, false);
+        break;
+      }
+
+      case 'group_resume': {
+        // Rejoin after screen-off/disconnect with the resume token —
+        // no fresh human check / 18+ modal needed.
+        if (client.room || client.groupCode || client.ai) return;
+        if (!client.publicId) return this.send(client, { type: 'error', code: 'identify_first' });
+        if (typeof msg.code !== 'string' || !GROUP_CODE_RE.test(msg.code)) {
+          return this.send(client, { type: 'error', code: 'group_resume_failed' });
+        }
+        this.sweepExpired();
+        const group = this.groups.get(msg.code);
+        if (!group || !(await this.checkToken(group.tokens, msg.token))) {
+          return this.send(client, { type: 'error', code: 'group_resume_failed' });
+        }
+        client.humanVerified = true;
+        await this.joinGroup(client, msg.code, false, msg.token);
         break;
       }
 
@@ -944,11 +1125,20 @@ export class Lobby {
           this.persist(client);
           return this.send(client, { type: 'warning', code: blocked, clientId: msg.clientId });
         }
+        // Dedupe queued resends after a reconnect: same clientId must
+        // not broadcast twice (ack may have been lost when socket died).
+        if (typeof msg.clientId === 'string' && group.seen.has(msg.clientId)) {
+          return this.send(client, { type: 'group_msg_ack', id: group.seen.get(msg.clientId), clientId: msg.clientId, ts: t });
+        }
         const id = crypto.randomUUID();
-        // Recent messages kept in memory only so a report can include
-        // them — with NO sender recorded, preserving anonymity.
-        group.recent.push({ text: text.slice(0, 200), ts: t });
-        if (group.recent.length > 30) group.recent.shift();
+        if (typeof msg.clientId === 'string') {
+          group.seen.set(msg.clientId, id);
+          if (group.seen.size > 200) group.seen.delete(group.seen.keys().next().value);
+        }
+        // History for rejoining members — id/text/time only, NO sender.
+        group.history.push({ id, text, ts: t });
+        if (group.history.length > GROUP_HISTORY_MAX) group.history.shift();
+        this.saveGroup(group);
         this.persist(client);
         // No sender id/name/marker in the broadcast — fully anonymous.
         this.broadcastGroup(group, { type: 'group_msg', id, text, ts: t }, client);
@@ -979,17 +1169,17 @@ export class Lobby {
         this.reports.push({
           at: new Date().toISOString(), reason, group: group.code,
           reporter: client.publicId, reported: null, // sender is anonymous by design
-          recent: group.recent.slice(-30),
+          recent: group.history.slice(-30).map((m) => ({ text: m.text.slice(0, 200), ts: m.ts })),
         });
         if (this.reports.length > 200) this.reports.shift();
         console.log(`[group-report] ${reason} group=${group.code} reporter=${client.publicId}`);
-        this.leaveGroup(client);
+        this.leaveGroup(client, { invalidateToken: true });
         this.send(client, { type: 'group_reported' });
         break;
       }
 
       case 'group_leave': {
-        this.leaveGroup(client, { notifySelf: true });
+        this.leaveGroup(client, { notifySelf: true, invalidateToken: true });
         break;
       }
 
@@ -1007,11 +1197,39 @@ export class Lobby {
         client.queued = false;
         client.queuedAt = 0;
         this.persist(client);
-        this.send(client, { type: 'ai_started', persona, name: name.bn, nameEn: name.en });
+        const aiToken = await this.issueToken(this.aiTokens);
+        this.saveTokens();
+        this.send(client, { type: 'ai_started', persona, name: name.bn, nameEn: name.en, resumeToken: aiToken });
         const greeting = AI_GREETINGS[Math.floor(Math.random() * AI_GREETINGS.length)](name);
         client.ai.history.push({ role: 'assistant', content: greeting });
         this.persist(client);
         this.send(client, { type: 'ai_reply', id: crypto.randomUUID(), text: greeting, ts: Date.now() });
+        break;
+      }
+
+      case 'ai_resume': {
+        // Restore an AI friend session after reconnect: same name, client
+        // resends its local history tail. Token proves the human check
+        // was already passed for this session.
+        if (client.room || client.groupCode || client.ai) return;
+        if (!client.publicId) return this.send(client, { type: 'error', code: 'identify_first' });
+        const persona = msg.persona === 'male' ? 'male' : 'female';
+        const name = AI_NAMES[persona].find((n) => n.bn === msg.name);
+        if (!name || !(await this.checkToken(this.aiTokens, msg.token))) {
+          return this.send(client, { type: 'error', code: 'ai_resume_failed' });
+        }
+        this.saveTokens();
+        client.humanVerified = true;
+        const history = Array.isArray(msg.history)
+          ? msg.history.filter((h) => h && (h.role === 'user' || h.role === 'assistant')
+              && typeof h.content === 'string')
+            .slice(-16).map((h) => ({ role: h.role, content: h.content.slice(0, 1000) }))
+          : [];
+        client.ai = { persona, name, history };
+        client.queued = false;
+        client.queuedAt = 0;
+        this.persist(client);
+        this.send(client, { type: 'ai_started', persona, name: name.bn, nameEn: name.en, resumed: true, resumeToken: msg.token });
         break;
       }
 
@@ -1048,7 +1266,7 @@ export class Lobby {
   }
 
   async webSocketClose(ws) {
-    this.restore();
+    await this.ensureRestored();
     const client = this.clients.get(ws);
     if (!client) return;
     this.clients.delete(ws);
